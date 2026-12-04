@@ -77,8 +77,13 @@ def merge(source, profile, output_tokens=None, update=False, base_url=None):
 
 
 def write_config(path, original, updated):
-    """Back up and atomically replace, refusing concurrent edits."""
-    path = path.expanduser().resolve()
+    """Back up and atomically replace, refusing concurrent edits.
+
+    A symlinked config keeps its link: the file it points to is replaced, and
+    the backup goes beside the link, where the config was named.
+    """
+    configured = path.expanduser().absolute()
+    path = configured.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     # Directory lock avoids leaving a lock file and coordinates our own writers.
     with directory_lock(path.parent) as lock:
@@ -96,7 +101,7 @@ def write_config(path, original, updated):
                 stream.flush()
                 os.fsync(stream.fileno())
             if exists:
-                fd, backup_name = tempfile.mkstemp(prefix=path.name + '.backup-', dir=path.parent)
+                fd, backup_name = tempfile.mkstemp(prefix=configured.name + '.backup-', dir=configured.parent)
                 backup = Path(backup_name)
                 with os.fdopen(fd, 'wb') as stream:
                     os.fchmod(stream.fileno(), mode)
@@ -116,7 +121,8 @@ def write_config(path, original, updated):
 def add(name, config, dry_run=False, update=False, context=None, port=None, output_tokens=None):
     profile = core.load(name, {'context': context, 'port': port})
     base = core.resolve_base_url(profile, ENV_KEY)
-    path = Path(config).expanduser().resolve()
+    configured = Path(config).expanduser()
+    path = configured.resolve()
     original = path.read_bytes() if path.exists() else None
     source = original.decode('utf-8') if original is not None else '{}\n'
     updated = merge(source, profile, output_tokens, update, base)
@@ -128,7 +134,7 @@ def add(name, config, dry_run=False, update=False, context=None, port=None, outp
     print(diff, end='')
     if dry_run:
         return
-    backup = write_config(path, original, updated)
+    backup = write_config(configured, original, updated)
     print(f"Registered: {PROVIDER}/{profile['alias']}")
     if backup:
         print(f'Backup: {backup}')

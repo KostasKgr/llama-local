@@ -133,7 +133,8 @@ def merge(source, profile, output_tokens=None, update=False, base_url=None, mode
 def add(name, config, dry_run=False, update=False, context=None, port=None, output_tokens=None, model_base_url=None):
     profile = core.load(name, {'context': context, 'port': port})
     base = core.resolve_base_url(profile, ENV_KEY)
-    path = Path(config).expanduser().resolve()
+    configured = Path(config).expanduser()
+    path = configured.resolve()
     original = path.read_bytes() if path.exists() else None
     source = original.decode('utf-8') if original is not None else '{}\n'
     updated = merge(source, profile, output_tokens, update, base, model_base_url)
@@ -145,7 +146,7 @@ def add(name, config, dry_run=False, update=False, context=None, port=None, outp
         fromfile=str(path), tofile=str(path))), end='')
     if dry_run:
         return
-    backup = write_config(path, original, updated)
+    backup = write_config(configured, original, updated)
     print(f'Registered: {PROVIDER}/{profile["alias"]}')
     if backup:
         print(f'Backup: {backup}')

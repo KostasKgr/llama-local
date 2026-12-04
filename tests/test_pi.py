@@ -162,6 +162,25 @@ class PiRegistrationTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), after)
             self.assertEqual(list(path.parent.glob('*.backup-*')), backups)
 
+    def test_symlinked_config_keeps_link_and_backup_beside_it(self):
+        with tempfile.TemporaryDirectory() as temp, redirect_stdout(io.StringIO()), \
+                patch('lib.core.load_env_file', return_value={}):
+            target = Path(temp) / 'repository/models.json'
+            link = Path(temp) / 'agent/models.json'
+            target.parent.mkdir()
+            link.parent.mkdir()
+            pi.add('bolt35', target)
+            link.symlink_to(target)
+            original = target.read_bytes()
+            pi.add('swift15', link)
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.resolve(), target.resolve())
+            self.assertNotEqual(target.read_bytes(), original)
+            self.assertEqual([entry.name for entry in target.parent.iterdir()], ['models.json'])
+            backups = list(link.parent.glob('*.backup-*'))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(backups[0].read_bytes(), original)
+
     def test_concurrent_change_and_failed_replace(self):
         with tempfile.TemporaryDirectory() as temp, redirect_stdout(io.StringIO()), \
                 patch('lib.core.load_env_file', return_value={}):

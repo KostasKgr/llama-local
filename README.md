@@ -282,7 +282,9 @@ The v2 entry uses `package`, provider `settings`, model `capabilities` and limit
 Swift retains its reasoning settings and v2 variant array. Bolt has text and tool-call capabilities.
 
 Every actual edit prints a diff, saves a uniquely named backup beside the original
-config, and replaces it atomically while preserving permissions. Invalid JSONC,
+config, and replaces it atomically while preserving permissions. When the config
+path is a symlink, the link stays: the file it points to is replaced, and the
+backup goes beside the link. Invalid JSONC,
 duplicate keys and detected concurrent edits cause refusal. `--dry-run` writes
 nothing, including backups and directories. Only the selected config is edited;
 there is no chezmoi integration. To undo an edit, restore the printed backup.

@@ -197,8 +197,9 @@ inventory trial packs; copy the installed pack's files to make one.
 
 ## llama-swap and pi
 
-The default coordinator selects Bolt, Swift, Bonsai, and Gyro-S. Install each
-profile before starting the coordinator, with the GPU and ports free.
+The [llama-swap guide](../README.md#on-demand-serving-with-llama-swap) lists the
+default group and explains how to start a subset. Install each selected profile
+before starting the coordinator, with the GPU and ports free.
 
 ```bash
 python3 llama.py swap config
@@ -230,8 +231,8 @@ pi --list-models llama-local
 
 Registration preserves unrelated models and settings and creates a backup before
 an actual edit. `--update` is required for conflicting managed values. It does not
-select a default model. Strata advertises its supported reasoning-effort levels;
-the profile remains text-only.
+select a default model. The profile advertises its supported reasoning-effort
+levels and text and image input.
 
 ## Check and measure
 
@@ -261,7 +262,7 @@ and unique model scopes, including cleanup on failure:
 python3 experiments/strata_benchmark.py run --repeats 3
 ```
 
-For a real T3/pi investigation, start the three-profile coordinator and bracket a
+For a real T3/pi investigation, start the coordinator and bracket a
 new thread on the benchmark fixture:
 
 ```bash

@@ -94,6 +94,8 @@ those defaults. To use it with llama-swap, include `qwen4` in the
 Client registrations use a 16,384-token output allowance, which budgets space for
 both reasoning and the final answer in the 131,072-token context. Prompt text,
 images, and conversation history also use that window.
+The [Qwen4 Windows baseline](reports/qwen4/WINDOWS_BASELINE.md) records both T3
+agentic runs, expert placement, memory use, and the near-128K vision test.
 
 Swift15 also loads `mmproj-Swift-1.5-Qwen3.8-27B-F16.gguf` for image input.
 The 927,606,912-byte (885 MiB) projector comes from

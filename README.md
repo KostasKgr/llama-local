@@ -88,8 +88,8 @@ n-gram table and runs the vision projector on the CPU. Default generation uses
 high reasoning effort and the thinking-mode sampling from the
 [Qwen model card](https://huggingface.co/Qwen/Qwen4-35B-A3B#best-practices).
 `python3 llama.py smoke qwen4` exercises text reasoning and image input through
-those defaults. To use it with llama-swap, include `qwen4` in the
-`swap start --profiles` list.
+those defaults. Qwen4 is in the default llama-swap group.
+Run `python3 llama.py pi add qwen4` to register the alias in Pi.
 
 Client registrations use a 16,384-token output allowance, which budgets space for
 both reasoning and the final answer in the 131,072-token context. Prompt text,
@@ -414,7 +414,7 @@ smoke all passed. Raw results are under ignored `logs/swap/` and `logs/bonsai25/
 
 ## On-demand serving with llama-swap
 
-By default, the optional coordinator exposes Bolt, Swift, Bonsai and Gyro-S at
+By default, the optional coordinator exposes Bolt, Swift, Bonsai, Gyro-S and Qwen4 at
 `http://127.0.0.1:1235/v1`. They run natively on Windows behind private port 1257;
 port 1236 remains for WSL backends. Only one model runs at a time: switching stops
 the current backend before starting the next.
@@ -433,7 +433,7 @@ python3 llama.py swap stop
 [release](https://github.com/mostlygeek/llama-swap/releases/tag/v267), pinned by
 size and SHA-256 in `manifests/llama-swap.json`. Archives and the installed binary
 stay in ignored `downloads/` and `runtimes/`. It does not install model artifacts;
-install and verify `bolt35`, `swift15`, `bonsai25`, and `gyros` separately using the
+install and verify `bolt35`, `swift15`, `bonsai25`, `gyros`, and `qwen4` separately using the
 existing commands. To start with only a subset, pass the installed profile names
 to `--profiles`.
 

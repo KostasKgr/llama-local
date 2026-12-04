@@ -13,7 +13,7 @@ import uuid
 
 from . import core
 
-PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros')
+PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4')
 UNIT = 'llama-local-swap.service'
 
 

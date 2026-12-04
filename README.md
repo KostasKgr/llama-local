@@ -20,7 +20,7 @@ AI slop follows.
 # Local llama.cpp inference
 
 One WSL/Linux repository for Swift 1.5 IQ3_S MTP, Nemotron 3.5 Bolt E4B DFlash,
-and Ternary Bonsai 2.5 27B MTP. The llama.cpp profiles use pinned Windows-native
+Ternary Bonsai 2.5 27B MTP, and Qwen4 35B-A3B. The llama.cpp profiles use pinned Windows-native
 CUDA runtimes with bundled DLLs.
 
 The [Strata Gyro-S backend](docs/strata.md) has its own pinned Windows
@@ -61,10 +61,12 @@ registration are available through the explicit commands below.
 | swift15 | b12110 CUDA 13.4, Windows-native | 131072 | q8_0/q8_0 | 2048/512 | embedded MTP, max 3 |
 | bolt35 | b12110 CUDA 13.4, Windows-native | 65536 | f16/f16 | 2048/512 | separate DFlash, max 7 |
 | bonsai25 | PrismML b12178 CUDA 13.3, Windows-native | 262144 | q8_0/q8_0 | 2048/512 | embedded MTP, max 3 |
+| qwen4 | b12973 CUDA 13.5, Windows-native | 131072 | q8_0/q8_0 | 1024/256 | embedded MTP, max 2 |
 
-The llama.cpp profiles use full layer offload, Flash Attention, Direct I/O loading,
-two checkpoints and 2 GiB RAM prompt cache, except Swift's twenty checkpoints and 10 GiB
-(`"cache_ram": 10240` MiB in `profiles/swift15.json`). Swift uses the runtime's
+The llama.cpp profiles use full layer offload and Flash Attention. Swift, Bolt, and
+Bonsai use Direct I/O loading. Bolt and Bonsai use two checkpoints and a 2 GiB
+RAM prompt cache. Swift and Qwen4 use twenty checkpoints and a 10 GiB RAM prompt
+cache. Swift uses the runtime's
 default minimum checkpoint spacing of 8192 tokens; this is a minimum, not an
 exact periodic checkpoint schedule. OpenCode thread naming can displace
 the main prompt and cause cache thrashing when the RAM cache is too small.
@@ -78,6 +80,20 @@ limit with MemorySwapMax=0. If memory cannot be reclaimed at the
 limits apply to host RAM, not VRAM, and only reach WSL processes: a Windows-native
 server (Swift, Bolt) runs outside the scope's cgroup, so neither limit applies to it.
 Runtime upgrades require independent model validation.
+
+For Qwen4 35B-A3B, `python3 llama.py install qwen4` installs the pinned Unsloth
+`UD-IQ4_XS` shards,
+BF16 vision projector, and Windows CUDA runtime. The profile memory-maps the
+n-gram table and runs the vision projector on the CPU. Default generation uses
+high reasoning effort and the thinking-mode sampling from the
+[Qwen model card](https://huggingface.co/Qwen/Qwen4-35B-A3B#best-practices).
+`python3 llama.py smoke qwen4` exercises text reasoning and image input through
+those defaults. To use it with llama-swap, include `qwen4` in the
+`swap start --profiles` list.
+
+Client registrations use a 16,384-token output allowance, which budgets space for
+both reasoning and the final answer in the 131,072-token context. Prompt text,
+images, and conversation history also use that window.
 
 Swift15 also loads `mmproj-Swift-1.5-Qwen3.8-27B-F16.gguf` for image input.
 The 927,606,912-byte (885 MiB) projector comes from

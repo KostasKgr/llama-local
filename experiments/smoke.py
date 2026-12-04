@@ -27,6 +27,14 @@ out = core.ROOT / 'logs' / name / time.strftime('smoke-%Y%m%d-%H%M%S')
 out.mkdir(parents=True, exist_ok=False)
 record = {**core.snapshot(name), 'stable': False}
 base = f"http://127.0.0.1:{p['port']}"
+generation = ({'max_tokens': 2048} if p.get('reasoning_effort') == 'high' else
+              {'max_tokens': 32, 'temperature': 0, 'chat_template_kwargs': {'enable_thinking': False}})
+if name == 'gyros':
+    generation['reasoning_effort'] = 'none'
+text_question, text_answer = 'What is 2 + 2? Answer with the number only.', '4'
+if name == 'qwen4':
+    text_question = 'Work through 47 times 68 plus 19, then give only the final number.'
+    text_answer = '3215'
 process = None
 try:
     with (out / 'server.log').open('w') as log:
@@ -46,11 +54,11 @@ try:
     record['models'] = probes.request(base, '/v1/models')
     assert any(m['id'] == p['alias'] for m in record['models']['data'])
     record['response'] = probes.request(base, '/v1/chat/completions', {
-        'model': p['alias'], 'messages': [{'role': 'user', 'content': 'What is 2 + 2? Answer with the number only.'}],
-        'max_tokens': 32, 'temperature': 0,
-        **({'reasoning_effort': 'none'} if name == 'gyros' else {}),
-        'chat_template_kwargs': {'enable_thinking': False}})
-    assert '4' in record['response']['choices'][0]['message']['content']
+        'model': p['alias'], 'messages': [{'role': 'user', 'content': text_question}], **generation})
+    message = record['response']['choices'][0]['message']
+    assert text_answer in message['content']
+    if name == 'qwen4':
+        assert message.get('reasoning_content'), 'Expected reasoning with the default high effort'
     if name == 'gyros':
         from experiments.strata_benchmark import validate_api
         record['strata_api'] = validate_api(base, p['alias'])
@@ -74,9 +82,7 @@ try:
                     {'type': 'image_url', 'image_url': {
                         'url': 'data:image/png;base64,' + base64.b64encode(png).decode()}},
                     {'type': 'text', 'text': 'What color is this image? Answer with one color word only.'}]}],
-                'max_tokens': 32, 'temperature': 0,
-                **({'reasoning_effort': 'none'} if name == 'gyros' else {}),
-                'chat_template_kwargs': {'enable_thinking': False}})
+                **generation})
             record['vision'].append({'expected': color, 'response': response})
             assert color in response['choices'][0]['message']['content'].lower()
     if name == 'gyros':

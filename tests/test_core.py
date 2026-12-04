@@ -96,6 +96,21 @@ class CoreTests(unittest.TestCase):
         self.assertNotIn('--spec-draft-n-max', plain)
         self.assertNotIn('--spec-draft-p-min', plain)
 
+    def test_qwen4_128k_thinking_vision_and_mtp_command(self):
+        profile = core.load('qwen4')
+        args = core.command(profile)
+        expected = {
+            '-c': '131072', '-np': '1', '--ctx-checkpoints': '20', '--cache-ram': '10240',
+            '--reasoning-effort': 'high', '--spec-type': 'draft-mtp', '--spec-draft-n-max': '2',
+            '--cache-type-k-draft': 'q8_0', '--cache-type-v-draft': 'q8_0', '--lazy-mode': 'on',
+            '--override-tensor': 'per_layer_token_embd=CPU', '--mmproj': core.model_arg(profile, profile['mmproj']),
+        }
+        for flag, value in expected.items():
+            self.assertEqual(args[args.index(flag) + 1], value)
+        self.assertIn('--no-mmproj-offload', args)
+        self.assertNotIn('--kv-unified', args)
+        self.assertNotIn('-md', args)
+
     def test_start_captures_both_streams_and_preserves_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             p = core.load('bolt35')

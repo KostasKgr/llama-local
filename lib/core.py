@@ -19,6 +19,7 @@ WINDOWS_ROOT = r'C:\AI\llama-local'
 PROFILES = {'swift15': ('SWIFT', 'draft-mtp'),
             'bolt35': ('BOLT35', 'draft-dflash'),
             'bonsai25': ('BONSAI25', 'draft-mtp'),
+            'qwen4': ('QWEN4', 'draft-mtp'),
             'gyros': ('GYROS', 'dflash2')}
 def boolean(value):
     if isinstance(value, bool):
@@ -160,6 +161,12 @@ def command(p):
         args += ['--fit', 'off']
     if p.get('mmproj'):
         args += ['--mmproj', model_arg(p, p['mmproj'])]
+        if not p.get('mmproj_offload', True):
+            args += ['--no-mmproj-offload']
+    for key, flag in [('lazy_mode', '--lazy-mode'), ('tensor_override', '--override-tensor'),
+                      ('reasoning_effort', '--reasoning-effort')]:
+        if key in p:
+            args += [flag, p[key]]
     if 'sampling' in p:
         sampling = p['sampling']
         args += ['--temp', str(sampling['temperature']), '--top-k', str(sampling['top_k']),
@@ -170,7 +177,8 @@ def command(p):
                 args += [flag, str(sampling[key])]
     if p['spec'] != 'none':
         args += ['--spec-draft-n-max', str(p['draft_max'])]
-        for key, flag in [('draft_min', '--spec-draft-n-min'), ('draft_p_min', '--spec-draft-p-min')]:
+        for key, flag in [('draft_min', '--spec-draft-n-min'), ('draft_p_min', '--spec-draft-p-min'),
+                          ('draft_cache_k', '--cache-type-k-draft'), ('draft_cache_v', '--cache-type-v-draft')]:
             if key in p:
                 args += [flag, str(p[key])]
         if p['spec'] == 'draft-dflash':

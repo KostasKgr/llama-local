@@ -61,7 +61,7 @@ registration are available through the explicit commands below.
 | swift15 | b12110 CUDA 13.4, Windows-native | 131072 | q8_0/q8_0 | 2048/512 | embedded MTP, max 3 |
 | bolt35 | b12110 CUDA 13.4, Windows-native | 65536 | f16/f16 | 2048/512 | separate DFlash, max 7 |
 | bonsai25 | PrismML b12178 CUDA 13.3, Windows-native | 262144 | q8_0/q8_0 | 2048/512 | embedded MTP, max 3 |
-| qwen4 | b12973 CUDA 13.5, Windows-native | 131072 | q8_0/q8_0 | 1024/256 | embedded MTP, max 2 |
+| qwen4 | b13077 CUDA 13.5, Windows-native | 131072 | q8_0/q8_0 | 1024/256 | embedded MTP, max 2 |
 
 The llama.cpp profiles use full layer offload and Flash Attention. Swift, Bolt, and
 Bonsai use Direct I/O loading. Bolt and Bonsai use two checkpoints and a 2 GiB
@@ -94,8 +94,10 @@ Run `python3 llama.py pi add qwen4` to register the alias in Pi.
 Client registrations use a 16,384-token output allowance, which budgets space for
 both reasoning and the final answer in the 131,072-token context. Prompt text,
 images, and conversation history also use that window.
-The [Qwen4 Windows baseline](reports/qwen4/WINDOWS_BASELINE_MTP_2026-12-08.md)
-records agentic throughput, MTP acceptance, memory use, and the near-128K vision test.
+The [Qwen4 runtime comparison](reports/qwen4/B13077_CI_COMPARISON.md) records
+the long-context decode gain with b13077. The
+[b12973 baseline with updated MTP weights](reports/qwen4/WINDOWS_BASELINE_MTP_2026-12-08.md)
+records agentic throughput, MTP acceptance, memory use, and a near-128K vision test.
 
 Swift15 also loads `mmproj-Swift-1.5-Qwen3.8-27B-F16.gguf` for image input.
 The 927,606,912-byte (885 MiB) projector comes from

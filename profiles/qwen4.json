@@ -1,5 +1,5 @@
 {
-  "runtime": "win-b12973-cuda13.5",
+  "runtime": "win-b13077-cuda13.5",
   "platform": "windows",
   "model": "qwen4/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
   "mmproj": "qwen4/mmproj-BF16.gguf",

@@ -5,7 +5,7 @@ Local inference setup optimized for Windows NVidia 5090 laptop setups with 24gb 
 Manages everything from within WSL so you don't need to bother with windows.
 
 Supports
-- Llama.cpp and Strata backends, including forks of them.
+- llama.cpp, Strata, and Seppia backends.
 - Configuring models for PI and Opencode.
 - Swapping between models using different engines/forks, so you can experiment with new releases.
 - Running inference inside of WSL, or managing the runtime on windows through powershell.
@@ -98,6 +98,19 @@ The [Qwen4 runtime comparison](reports/qwen4/B13077_CI_COMPARISON.md) records
 the long-context decode gain with b13077. The
 [b12973 baseline with updated MTP weights](reports/qwen4/WINDOWS_BASELINE_MTP_2026-12-08.md)
 records agentic throughput, MTP acceptance, memory use, and a near-128K vision test.
+
+The [Seppia profile](profiles/seppia.json) shares Qwen4's pinned GGUF shards and
+vision projector. It uses DFlash2, a 256K context with elastic `seal2` KV, and
+CUDA BF16 vision. The model and runtime manifests pin its DFlash2 checkpoint and
+Windows release. With llama-swap running, select
+`llama-local/qwen4-seppia-dflash2-seal2` in Pi and use high thinking for the
+profile's reasoning setup.
+
+```bash
+python3 llama.py install seppia
+python3 llama.py smoke seppia  # GPU and direct port must be free
+python3 llama.py pi add seppia
+```
 
 Swift15 also loads `mmproj-Swift-1.5-Qwen3.8-27B-F16.gguf` for image input.
 The 927,606,912-byte (885 MiB) projector comes from
@@ -417,7 +430,8 @@ smoke all passed. Raw results are under ignored `logs/swap/` and `logs/bonsai25/
 
 ## On-demand serving with llama-swap
 
-By default, the optional coordinator exposes Bolt, Swift, Bonsai, Gyro-S and Qwen4 at
+By default, the optional coordinator exposes Bolt, Swift, Bonsai, Gyro-S, Qwen4
+and Seppia at
 `http://127.0.0.1:1235/v1`. They run natively on Windows behind private port 1257;
 port 1236 remains for WSL backends. Only one model runs at a time: switching stops
 the current backend before starting the next.
@@ -436,9 +450,8 @@ python3 llama.py swap stop
 [release](https://github.com/mostlygeek/llama-swap/releases/tag/v267), pinned by
 size and SHA-256 in `manifests/llama-swap.json`. Archives and the installed binary
 stay in ignored `downloads/` and `runtimes/`. It does not install model artifacts;
-install and verify `bolt35`, `swift15`, `bonsai25`, `gyros`, and `qwen4` separately using the
-existing commands. To start with only a subset, pass the installed profile names
-to `--profiles`.
+install each selected profile separately. To start with only a subset, pass the
+installed profile names to `--profiles`.
 
 `config` prints the resolved YAML using JSON syntax (valid YAML), without writing
 anything or starting a server. `config` and `start` accept `--port`,
@@ -751,8 +764,8 @@ records the same measurements for the earlier A1 configuration.
 
 ### Windows-native profiles
 
-A profile with `"platform": "windows"` runs a Windows `llama-server.exe` from WSL
-through interop, still inside the profile's systemd scope with the same flags,
+A profile with `"platform": "windows"` runs its native Windows backend from WSL
+through interop, still inside the profile's systemd scope with the configured flags,
 server log and smoke tests. llama-swap keeps running in WSL. Requirements: WSL2
 with `networkingMode=mirrored` (Windows `127.0.0.1` reachable from WSL) and the
 default `/mnt/c` automount.
@@ -767,7 +780,7 @@ default `/mnt/c` automount.
 - **Start/stop:** `llama.py start` converts model paths to Windows paths and runs
   the exe from its runtime directory. Stopping the scope (SIGTERM or SIGKILL)
   terminates the Windows process through interop; `llama.py stop` and llama-swap
-  cleanup also wait until no `llama-server.exe` from this runtime directory is left,
+  cleanup also wait for the executable from this runtime directory to exit,
   so the next model never loads into still-held VRAM. llama-swap moves on as soon as
   the scope exits, so under it `start` also waits for any server from this install's
   runtimes to exit first. Other Windows processes are never matched.

@@ -32,7 +32,7 @@ generation = ({'max_tokens': 2048} if p.get('reasoning_effort') == 'high' else
 if name == 'gyros':
     generation['reasoning_effort'] = 'none'
 text_question, text_answer = 'What is 2 + 2? Answer with the number only.', '4'
-if name == 'qwen4':
+if name in ('qwen4', 'seppia'):
     text_question = 'Work through 47 times 68 plus 19, then give only the final number.'
     text_answer = '3215'
 process = None
@@ -57,8 +57,12 @@ try:
         'model': p['alias'], 'messages': [{'role': 'user', 'content': text_question}], **generation})
     message = record['response']['choices'][0]['message']
     assert text_answer in message['content']
-    if name == 'qwen4':
+    if name in ('qwen4', 'seppia'):
         assert message.get('reasoning_content'), 'Expected reasoning with the default high effort'
+    if name == 'seppia':
+        stats = record['seppia_stats'] = probes.request(base, '/v1/stats')
+        assert stats['kv']['max_tokens'] == p['context'] and stats['kv']['format'] == p['kv']
+        assert stats['drafter']['kind'] == p['spec'] and stats['has_vision']
     if name == 'gyros':
         from experiments.strata_benchmark import validate_api
         record['strata_api'] = validate_api(base, p['alias'])
@@ -71,18 +75,21 @@ try:
             return (struct.pack('>I', len(data)) + kind + data +
                     struct.pack('>I', zlib.crc32(kind + data)))
 
+        size = 160 if name == 'seppia' else 128
+        image_generation = ({'temperature': 0, 'reasoning_effort': 'high', 'max_tokens': 256}
+                            if name == 'seppia' else generation)
         record['vision'] = []
         for color, rgb in [('red', b'\xff\x00\x00'), ('blue', b'\x00\x00\xff')]:
             png = (b'\x89PNG\r\n\x1a\n' +
-                   chunk(b'IHDR', struct.pack('>IIBBBBB', 128, 128, 8, 2, 0, 0, 0)) +
-                   chunk(b'IDAT', zlib.compress((b'\x00' + rgb * 128) * 128)) +
+                   chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0)) +
+                   chunk(b'IDAT', zlib.compress((b'\x00' + rgb * size) * size)) +
                    chunk(b'IEND', b''))
             response = probes.request(base, '/v1/chat/completions', {
                 'model': p['alias'], 'messages': [{'role': 'user', 'content': [
                     {'type': 'image_url', 'image_url': {
                         'url': 'data:image/png;base64,' + base64.b64encode(png).decode()}},
                     {'type': 'text', 'text': 'What color is this image? Answer with one color word only.'}]}],
-                **generation})
+                **image_generation})
             record['vision'].append({'expected': color, 'response': response})
             assert color in response['choices'][0]['message']['content'].lower()
     if name == 'gyros':

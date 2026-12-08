@@ -111,6 +111,42 @@ class CoreTests(unittest.TestCase):
         self.assertNotIn('--kv-unified', args)
         self.assertNotIn('-md', args)
 
+    def test_seppia_uses_tested_windows_command_and_shared_qwen_weights(self):
+        profile = core.load('seppia')
+        args = core.command(profile)
+        self.assertEqual(args[:3], [str(core.server_path(profile)), 'serve',
+                                    core.model_arg(profile, profile['model'])])
+        self.assertEqual(core.server_path(profile).name, 'seppia.exe')
+        expected = {
+            '--ctx': '262144', '--quant': 'kv=seal2,vision=bf16', '--kv-grow': 'on',
+            '--model-id': profile['alias'], '--drafter': 'dflash2',
+            '--drafter-path': core.model_arg(profile, profile['draft']),
+            '--vision': core.model_arg(profile, profile['mmproj']),
+            '--temperature': '1.0', '--top-p': '0.95', '--top-k': '20',
+        }
+        for flag, value in expected.items():
+            self.assertEqual(args[args.index(flag) + 1], value)
+        self.assertIn('--embed-host', args)
+        self.assertNotIn('--draft-tokens', args)
+        self.assertEqual(core.model_artifacts('seppia', profile), core.manifest('models')['qwen4']
+                         + core.manifest('models')['seppia'])
+
+    def test_seppia_preflight_requires_both_shards_projector_and_drafter(self):
+        p = core.load('seppia')
+        root = core.artifact_root(p) / 'models'
+        available = {root / artifact['file'] for artifact in core.model_artifacts('seppia', p)}
+        with patch('lib.swap.guard'), patch('lib.core.os.access', return_value=True), \
+                patch.object(Path, 'is_file', autospec=True, side_effect=lambda path: path in available), \
+                patch('lib.core.socket.socket') as sock, patch.object(core, 'scope_active', return_value=False):
+            sock.return_value.__enter__.return_value.connect_ex.return_value = 1
+            core.preflight(p)
+            for path in available.copy():
+                with self.subTest(path=path):
+                    available.remove(path)
+                    with self.assertRaisesRegex(ValueError, 'artifact missing'):
+                        core.preflight(p)
+                    available.add(path)
+
     def test_start_captures_both_streams_and_preserves_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             p = core.load('bolt35')
@@ -270,6 +306,13 @@ class CoreTests(unittest.TestCase):
         one, every = (c.args[0] for c in shell.call_args_list)
         self.assertIn(core.windows_root() + '\\runtimes\\' + p['runtime'] + '\\', one)
         self.assertIn("StartsWith('" + core.windows_root() + "\\runtimes\\'", every)
+        self.assertIn('Get-Process llama-server,seppia', every)
+        seppia = core.load('seppia')
+        with patch.object(core, 'powershell', return_value='0') as shell:
+            core.windows_server_running(seppia)
+        specific = shell.call_args.args[0]
+        self.assertIn('Get-Process seppia ', specific)
+        self.assertIn(core.windows_root() + '\\runtimes\\' + seppia['runtime'] + '\\', specific)
 
     def test_windows_stop_waits_for_server_exit(self):
         p = core.load('swift15')
@@ -321,10 +364,13 @@ class CoreTests(unittest.TestCase):
     def test_manifests_include_all_model_files(self):
         for name in core.PROFILES:
             p = core.load(name)
-            files = {a['file'] for a in core.manifest('models')[name]}
+            files = {a['file'] for a in core.model_artifacts(name, p)}
             self.assertIn(p['model'], files)
             if 'draft' in p:
-                self.assertIn(p['draft'], files)
+                if p.get('backend') == 'seppia':
+                    self.assertTrue({p['draft'] + '/config.json', p['draft'] + '/model.safetensors'} <= files)
+                else:
+                    self.assertIn(p['draft'], files)
             if p.get('mmproj'):
                 self.assertIn(p['mmproj'], files)
 

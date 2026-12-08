@@ -80,7 +80,7 @@ def run(port=1235, backend_port=1236, windows_backend_port=1257, profiles=None, 
                 response = probes.request(base, '/v1/chat/completions', {
                     'model': aliases[name], 'messages': [{'role': 'user', 'content':
                     'What is 2 + 2? Answer with the number only.'}], 'temperature': 0,
-                    **({'reasoning_effort': 'none'} if name == 'gyros' else {}),
+                    **({'reasoning_effort': 'none'} if name in ('gyros', 'seppia') else {}),
                     'max_tokens': 64, 'chat_template_kwargs': {'enable_thinking': False}}, timeout=1200)
                 assert response['choices'][0]['message']['content'].strip() == '4', response
                 active = [n for n, scope in scopes.items() if core.scope_active({'scope': scope})]

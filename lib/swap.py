@@ -13,7 +13,7 @@ import uuid
 
 from . import core
 
-PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4')
+PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'seppia')
 UNIT = 'llama-local-swap.service'
 
 
@@ -236,6 +236,8 @@ def cleanup(token):
             elif name == 'gyros':
                 from . import strata
                 strata.stop(core.load(name))
+            elif name == 'seppia':
+                core.wait_windows_exit(core.load(name))
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             errors.append(name + ': ' + str(exc))
     if errors:

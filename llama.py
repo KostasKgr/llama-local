@@ -98,7 +98,7 @@ def main():
             strata.verify()
             return
         root = core.artifact_root(p)
-        for a in core.manifest('models')[args.profile]:
+        for a in core.model_artifacts(args.profile, p):
             core.verify(root / 'models' / a['file'], a)
         for a in core.manifest('runtimes')[p['runtime']]:
             core.verify(root / 'downloads' / a['file'], a)

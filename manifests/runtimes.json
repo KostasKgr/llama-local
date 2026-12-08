@@ -1,4 +1,12 @@
 {
+  "win-seppia-v0.6.3-cuda13.4": [
+    {
+      "file": "seppia-windows-x86_64-cu134.zip",
+      "url": "https://github.com/sfumato-ai/seppia/releases/download/v0.6.3/seppia-windows-x86_64-cu134.zip",
+      "sha256": "70b4891d1e87d304eb2ca38808002e95090886036978096bd9715685b583791b",
+      "size": 573261947
+    }
+  ],
   "b11433-cuda12.8": [
     {
       "file": "llama-b11433-bin-ubuntu-cuda-12.8-x64.tar.gz",

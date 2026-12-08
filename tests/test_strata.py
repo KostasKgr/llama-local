@@ -239,7 +239,7 @@ class StrataTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'exec reached'):
                 strata.start(p)
         self.assertEqual([call.args[0]['scope'] for call in wait.call_args_list],
-                         ['bolt35', 'swift15', 'bonsai25', 'qwen4'])
+                         ['bolt35', 'swift15', 'bonsai25', 'qwen4', 'seppia'])
 
     def test_wrong_ownership_token_refused(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(strata, 'root', return_value=Path(temp)):
@@ -251,7 +251,7 @@ class StrataTests(unittest.TestCase):
 
     def test_default_swap_includes_gyros_in_one_exclusive_group(self):
         default = json.loads(swap.config(1235, 1236, 1257))
-        without_gyros = json.loads(swap.config(profiles=['bolt35', 'swift15', 'bonsai25', 'qwen4']))
+        without_gyros = json.loads(swap.config(profiles=[name for name in swap.PROFILES if name != 'gyros']))
         gyros_alias = core.load('gyros')['alias']
         self.assertEqual(set(default['models']), set(without_gyros['models']) | {gyros_alias})
         self.assertNotIn(gyros_alias, without_gyros['models'])

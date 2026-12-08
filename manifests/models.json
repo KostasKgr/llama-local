@@ -61,6 +61,20 @@
       "sha256": "b1a82259702816a5330d7bd7607cd9676b11780e79ff7348c21103ff3ce49bd0"
     }
   ],
+  "seppia": [
+    {
+      "file": "seppia/dflash2/config.json",
+      "url": "https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2/resolve/162f0a55c9d0649a91eaf7d4514df15f6c5c95c8/config.json",
+      "sha256": "62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f",
+      "size": 2072
+    },
+    {
+      "file": "seppia/dflash2/model.safetensors",
+      "url": "https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2/resolve/162f0a55c9d0649a91eaf7d4514df15f6c5c95c8/model.safetensors",
+      "sha256": "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d",
+      "size": 790326352
+    }
+  ],
   "qwen4": [
     {
       "file": "qwen4/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",

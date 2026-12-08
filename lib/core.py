@@ -1,4 +1,4 @@
-"""Pinned local llama.cpp installation and managed server lifecycle."""
+"""Pinned local inference installation and managed server lifecycle."""
 import ctypes
 from datetime import datetime, timezone
 import hashlib
@@ -20,6 +20,7 @@ PROFILES = {'swift15': ('SWIFT', 'draft-mtp'),
             'bolt35': ('BOLT35', 'draft-dflash'),
             'bonsai25': ('BONSAI25', 'draft-mtp'),
             'qwen4': ('QWEN4', 'draft-mtp'),
+            'seppia': ('SEPPIA', 'dflash2'),
             'gyros': ('GYROS', 'dflash2')}
 def boolean(value):
     if isinstance(value, bool):
@@ -52,6 +53,15 @@ def load(name, overrides=None, *, scope=None):
     if p.get('backend') == 'strata':
         from . import strata
         strata.validate(p)
+        return p
+    if p.get('backend') == 'seppia':
+        unsupported = p.keys() & (FIELDS.keys() - {'context', 'port', 'spec'})
+        if unsupported:
+            raise ValueError('Unsupported Seppia settings: ' + ', '.join(sorted(unsupported)))
+        if p['platform'] != 'windows' or p['spec'] != supported_spec:
+            raise ValueError('The Seppia profile requires Windows and DFlash2')
+        if p['context'] < 16 or not 1 <= p['port'] <= 65535:
+            raise ValueError('Invalid Seppia context or port')
         return p
     if 'pack' in p:
         raise ValueError('pack is a Strata-only setting')
@@ -118,7 +128,10 @@ def server_path(p):
     if p.get('backend') == 'strata':
         from . import strata
         return strata.engine()
-    name = 'llama-server.exe' if p.get('platform') == 'windows' else 'llama-server'
+    if p.get('backend') == 'seppia':
+        name = 'bin/seppia.exe'
+    else:
+        name = 'llama-server.exe' if p.get('platform') == 'windows' else 'llama-server'
     return artifact_root(p) / 'runtimes' / p['runtime'] / name
 
 
@@ -147,6 +160,16 @@ def command(p):
         from . import strata
         return strata.command(p)
     server = server_path(p)
+    if p.get('backend') == 'seppia':
+        sampling = p['sampling']
+        return [str(server), 'serve', model_arg(p, p['model']), '--host', '127.0.0.1',
+                '--port', str(p['port']), '--model-id', p['alias'], '--ctx', str(p['context']),
+                '--quant', f"kv={p['kv']},vision={p['vision_quant']}", '--kv-grow', 'on',
+                '--embed-host', '--drafter', p['spec'], '--drafter-path', model_arg(p, p['draft']),
+                '--vision', model_arg(p, p['mmproj']), '--temperature', str(sampling['temperature']),
+                '--top-p', str(sampling['top_p']), '--top-k', str(sampling['top_k']),
+                '--min-p', str(sampling['min_p']), '--presence-penalty', str(sampling['presence_penalty']),
+                '--repeat-penalty', str(sampling['repeat_penalty'])]
     # Retain displaced prompt states; profiles can raise the default MiB limit.
     args = [str(server), '-m', model_arg(p, p['model']), '--load-mode', p['load_mode'],
             '-ngl', '999', '-fa', 'on', '-c', str(p['context']), '-np', str(p.get('parallel', 1)),
@@ -206,7 +229,9 @@ def preflight(p):
     if p['spec'] == 'draft-dflash':
         files += [p['draft']]
     # Split target models need all adjacent shards even without speculation.
-    if '-of-' in Path(p['model']).name:
+    if p.get('backend') == 'seppia':
+        files = [a['file'] for a in model_artifacts('seppia', p)]
+    elif '-of-' in Path(p['model']).name:
         profile = p['scope'].split('-trial-', 1)[0]
         files += [a['file'] for a in manifest('models')[profile]
                   if '-of-' in a['file'] and Path(a['file']).parent == Path(p['model']).parent]
@@ -297,7 +322,10 @@ def windows_server_running(p, any_runtime=False):
         from . import strata
         return strata.running(p)
     runtime = windows_root() + '\\runtimes\\' + ('' if any_runtime else p['runtime'] + '\\')
-    script = ("@(Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $_.Path -and "
+    process = 'seppia' if p.get('backend') == 'seppia' else 'llama-server'
+    names = 'llama-server,seppia' if any_runtime else process
+    runtime = runtime.replace("'", "''")
+    script = (f"@(Get-Process {names} -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -and "
               f"$_.Path.StartsWith('{runtime}', [StringComparison]::OrdinalIgnoreCase) }}).Count")
     return powershell(script) not in ('', '0')
 
@@ -328,12 +356,21 @@ def manifest(kind):
     return json.loads((ROOT / 'manifests' / f'{kind}.json').read_text())
 
 
+def model_artifacts(name, profile):
+    models = manifest('models')
+    shared = models[profile['shared_models']] if 'shared_models' in profile else []
+    return shared + models[name]
+
+
+def sha256(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
 def verify(path, artifact):
     if 'size' in artifact and path.stat().st_size != artifact['size']:
         raise ValueError(f'Size mismatch: {path}')
-    with path.open('rb') as f:
-        digest = hashlib.file_digest(f, 'sha256').hexdigest()
-    if digest != artifact['sha256']:
+    if sha256(path) != artifact['sha256']:
         raise ValueError(f'SHA256 mismatch: {path}')
 
 
@@ -357,7 +394,7 @@ def install(name):
         from . import strata
         return strata.install()
     root = artifact_root(p)
-    for a in manifest('models')[name]:
+    for a in model_artifacts(name, p):
         fetch(root / 'models', a)
     archives = [fetch(root / 'downloads', a) for a in manifest('runtimes')[p['runtime']]]
     runtime = root / 'runtimes' / p['runtime']
@@ -392,7 +429,7 @@ def install(name):
 
 
 def install_windows(p, archives, runtime):
-    """Release zips are flat: llama-server.exe, ggml DLLs and the bundled cudart DLLs."""
+    """Extract Windows releases and record the bundled executable and CUDA runtime."""
     for path in archives:
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
@@ -401,10 +438,13 @@ def install_windows(p, archives, runtime):
             archive.extractall(runtime)
     server = server_path(p)
     info = {'profile': p['scope'].split('-trial-', 1)[0], 'runtime': p['runtime'], 'platform': 'windows',
-            'server_sha256': hashlib.sha256(server.read_bytes()).hexdigest()}
-    for key, flag in [('version', '--version'), ('devices', '--list-devices')]:
-        info[key] = subprocess.check_output([str(server), flag], cwd=runtime, stderr=subprocess.STDOUT, text=True)
-    cuda = [major for major in (12, 13) if (runtime / f'cudart64_{major}.dll').is_file()]
+            'server_sha256': sha256(server)}
+    info['version'] = subprocess.check_output(
+        [str(server), '--version'], cwd=server.parent, stderr=subprocess.STDOUT, text=True)
+    if p.get('backend') != 'seppia':
+        info['devices'] = subprocess.check_output(
+            [str(server), '--list-devices'], cwd=server.parent, stderr=subprocess.STDOUT, text=True)
+    cuda = [major for major in (12, 13) if (server.parent / f'cudart64_{major}.dll').is_file()]
     if len(cuda) != 1:
         raise ValueError('Expected exactly one bundled CUDA 12 or 13 runtime library')
     info['cuda_runtime_major'] = cuda[0]
@@ -417,6 +457,6 @@ def snapshot(name):
         from . import strata
         return strata.snapshot(p)
     server = server_path(p)
-    return {'profile': p, 'command': command(p), 'model_artifacts': manifest('models')[name],
+    return {'profile': p, 'command': command(p), 'model_artifacts': model_artifacts(name, p),
             'runtime_artifacts': manifest('runtimes')[p['runtime']],
-            'server_sha256': hashlib.sha256(server.read_bytes()).hexdigest()}
+            'server_sha256': sha256(server)}

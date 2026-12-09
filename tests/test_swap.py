@@ -7,15 +7,16 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from lib import core, swap
+from lib import cohere, core, swap
 
 
 class SwapTests(unittest.TestCase):
     def test_config_uses_launchers_aliases_and_one_backend_port(self):
-        before = {name: core.command(core.load(name)) for name in swap.PROFILES}
+        before = {name: core.command(core.load(name)) for name in swap.CHAT_PROFILES}
         config = json.loads(swap.config())
-        self.assertEqual(set(config['models']), {core.load(n)['alias'] for n in swap.PROFILES})
-        for name in swap.PROFILES:
+        self.assertEqual(set(config['models']),
+                         {core.load(n)['alias'] for n in swap.CHAT_PROFILES} | {cohere.PROFILE})
+        for name in swap.CHAT_PROFILES:
             entry = config['models'][core.load(name)['alias']]
             self.assertEqual(shlex.split(entry['cmd'])[-4:], ['start', name, '--port', '1236'])
             self.assertEqual(shlex.split(entry['cmdStop'])[-2:], ['stop', name])
@@ -29,7 +30,7 @@ class SwapTests(unittest.TestCase):
 
     def test_windows_profiles_get_their_own_backend_port(self):
         config = json.loads(swap.config(1235, 1236, 1257))
-        for name in swap.PROFILES:
+        for name in swap.CHAT_PROFILES:
             p = core.load(name)
             port = '1257' if p['platform'] == 'windows' else '1236'
             entry = config['models'][p['alias']]
@@ -39,7 +40,8 @@ class SwapTests(unittest.TestCase):
         self.assertEqual(swap.profile_port({'platform': 'linux'}, 1236, 1257), 1236)
         with self.assertRaises(ValueError):
             swap.config(1235, 1236, 1235)
-        with patch('lib.swap.socket.socket') as sock, patch.object(core, 'preflight') as preflight:
+        with patch('lib.swap.socket.socket') as sock, patch.object(core, 'preflight') as preflight, \
+                patch.object(cohere, 'preflight') as cohere_preflight:
             sock.return_value.__enter__.return_value.connect_ex.return_value = 1
             swap.preflight(1235, 1236, 1257)
             checked = [c.args[0] for c in sock.return_value.__enter__.return_value.connect_ex.call_args_list]
@@ -47,6 +49,25 @@ class SwapTests(unittest.TestCase):
             self.assertEqual({c.args[0]['scope']: c.args[0]['port'] for c in preflight.call_args_list},
                              {'bolt35': 1257, 'swift15': 1257, 'bonsai25': 1257, 'gyros': 1257,
                               'qwen4': 1257, 'seppia': 1257})
+            cohere_preflight.assert_called_once_with()
+
+    def test_cohere_is_in_the_same_swap_group_as_seppia(self):
+        cfg = json.loads(swap.config(1235, 1236, 1257, ['seppia', cohere.PROFILE], token='mine'))
+        seppia = core.load('seppia')['alias']
+        entry = cfg['models'][cohere.PROFILE]
+        self.assertEqual(cfg['groups']['local']['members'], [seppia, cohere.PROFILE])
+        self.assertTrue(cfg['groups']['local']['swap'])
+        self.assertEqual(cfg['models'][seppia]['proxy'], 'http://127.0.0.1:1257')
+        self.assertEqual(entry['proxy'], 'http://127.0.0.1:1236')
+        self.assertEqual(entry['capabilities'], {'in': ['audio'], 'out': ['text']})
+        name = cohere.container_name('mine')
+        cmd = shlex.split(entry['cmd'])
+        self.assertEqual(cmd[cmd.index('--name') + 1], name)
+        self.assertIn(f'type=volume,source=llama-local-{cohere.PROFILE}-cuda,target=/root/.nv/ComputeCache', cmd)
+        self.assertIn(f'type=volume,source=llama-local-{cohere.PROFILE}-triton,target=/root/.triton/cache', cmd)
+        self.assertEqual(shlex.split(entry['cmdStop'])[-3:], ['_stop-cohere', '--container', name])
+        chat_only = json.loads(swap.config(profiles=['seppia']))
+        self.assertEqual(list(chat_only['models']), [seppia])
 
     def test_config_is_read_only_and_quotes_paths(self):
         with tempfile.TemporaryDirectory(prefix='swap path ') as temp:
@@ -138,6 +159,21 @@ class SwapTests(unittest.TestCase):
             stop_gyros.assert_called_once_with(profiles['gyros'])
             self.assertFalse(swap.state_path().exists())
 
+    def test_cleanup_stops_only_the_cohere_container_recorded_by_its_instance(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(core, 'ROOT', Path(temp)), \
+                patch.object(swap, 'unit_state', return_value='inactive'), \
+                patch.object(core, 'load', return_value={'scope': 'seppia'}), \
+                patch.object(core, 'wait_windows_exit'), patch.object(cohere, 'stop') as stop:
+            name = cohere.container_name('mine')
+            swap.directory().mkdir(parents=True)
+            swap.state_path().write_text(json.dumps({
+                'token': 'mine', 'profiles': ['seppia'], 'cohere_container': name}))
+            swap.cleanup('another-instance')
+            stop.assert_not_called()
+            swap.cleanup('mine')
+            stop.assert_called_once_with(name)
+            self.assertFalse(swap.state_path().exists())
+
     def test_failed_cleanup_retains_ownership_for_retry(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(core, 'ROOT', Path(temp)), \
                 patch.object(swap, 'unit_state', return_value='active'), \
@@ -184,10 +220,11 @@ class SwapTests(unittest.TestCase):
                 patch.object(swap, 'preflight'), \
                 patch.object(swap, 'binary', return_value=Path('/bin/false')), \
                 patch.object(swap, 'unit_state', return_value='inactive'), patch.object(core, 'wait_port'), \
-                patch('lib.strata.stop'), \
+                patch('lib.strata.stop'), patch.object(cohere, 'stop') as stop_cohere, \
                 patch.object(core, 'load', return_value={}), patch.dict(os.environ):
             with self.assertRaises(subprocess.CalledProcessError):
                 swap.serve('mine', temp, 1235, 1236)
+            stop_cohere.assert_called_once_with(cohere.container_name('mine'))
             self.assertFalse(swap.state_path().exists())
             self.assertFalse(swap.managed())
 

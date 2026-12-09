@@ -11,15 +11,16 @@ import sys
 import tarfile
 import uuid
 
-from . import core
+from . import cohere, core
 
-PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'seppia')
+CHAT_PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'seppia')
+PROFILES = (*CHAT_PROFILES, cohere.PROFILE)
 UNIT = 'llama-local-swap.service'
 
 
 def selected(profiles=None):
     names = tuple(PROFILES if profiles is None else profiles)
-    if not names or len(set(names)) != len(names) or any(n not in core.PROFILES for n in names):
+    if not names or len(set(names)) != len(names) or any(n not in PROFILES for n in names):
         raise ValueError('Select distinct supported swap profiles')
     return names
 
@@ -68,13 +69,24 @@ def profile_port(p, backend_port, windows_backend_port=None):
     return backend_port
 
 
-def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=None):
+def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=None, *, token=None):
     ports(port, backend_port, windows_backend_port)
+    names = selected(profiles)
+    launcher = [sys.executable, str(core.ROOT / 'llama.py')]
     models = {}
-    for name in selected(profiles):
+    for name in names:
+        if name == cohere.PROFILE:
+            container = cohere.container_name(token)
+            models[name] = {
+                'cmd': shlex.join(cohere.command(container, backend_port)),
+                'cmdStop': shlex.join(launcher + ['swap', '_stop-cohere', '--container', container]),
+                'proxy': f'http://127.0.0.1:{backend_port}',
+                'checkEndpoint': '/health',
+                'capabilities': {'in': ['audio'], 'out': ['text']},
+            }
+            continue
         p = core.load(name)
         number = profile_port(p, backend_port, windows_backend_port)
-        launcher = [sys.executable, str(core.ROOT / 'llama.py')]
         models[p['alias']] = {
             'cmd': shlex.join(launcher + ['start', name, '--port', str(number)]),
             'cmdStop': shlex.join(launcher + ['stop', name]),
@@ -84,8 +96,8 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
         }
     # JSON is valid YAML, so generation needs no extra YAML dependency.
     return json.dumps({
-        'healthCheckTimeout': 960 if 'gyros' in selected(profiles) else 300,
-        'unloadTimeout': 90 if 'gyros' in selected(profiles) else 40,
+        'healthCheckTimeout': 960 if 'gyros' in names else 300,
+        'unloadTimeout': 90 if 'gyros' in names else 40,
         'globalTTL': 0,
         'sendLoadingState': False,
         'models': models,
@@ -141,6 +153,9 @@ def preflight(port, backend_port, windows_backend_port=None, profiles=None):
                 raise ValueError(f'Port {number} occupied; stop its owner first')
     # Fixed scopes and backend port intentionally serialize these profiles.
     for name in selected(profiles):
+        if name == cohere.PROFILE:
+            cohere.preflight()
+            continue
         p = core.load(name)
         p['port'] = profile_port(p, backend_port, windows_backend_port)
         p['scope'] = name
@@ -157,12 +172,15 @@ def start(port=1235, backend_port=1236, windows_backend_port=None, profiles=None
     token = uuid.uuid4().hex
     run_dir = directory() / token
     run_dir.mkdir(parents=True)
-    (run_dir / 'config.yaml').write_text(config(port, backend_port, windows_backend_port, profiles))
+    (run_dir / 'config.yaml').write_text(config(
+        port, backend_port, windows_backend_port, names, token=token))
     launcher = [sys.executable, str(core.ROOT / 'llama.py'), 'swap']
     cleanup_cmd = shlex.join(launcher + ['_cleanup', '--token', token])
     # Transient services inherit the manager environment, not the caller's.
     profile_env = []
     for name in names:
+        if name == cohere.PROFILE:
+            continue
         prefix = core.PROFILES[name][0]
         for key in core.FIELDS:
             variable = prefix + '_' + ('SPEC_TYPE' if key == 'spec' else key.upper())
@@ -194,9 +212,12 @@ def serve(token, run_dir, port, backend_port, windows_backend_port=None, profile
             raise ValueError('Previous llama-swap cleanup is pending')
         os.environ['LLAMA_SWAP_MANAGED'] = '1'
         preflight(port, backend_port, windows_backend_port, profiles)
+        names = selected(profiles)
         state = {'token': token, 'port': port, 'backend_port': backend_port,
                  'windows_backend_port': windows_backend_port, 'run_dir': str(run_dir),
-                 'profiles': list(selected(profiles))}
+                 'profiles': list(names)}
+        if cohere.PROFILE in names:
+            state['cohere_container'] = cohere.container_name(token)
         temporary = Path(run_dir) / 'active.json'
         temporary.write_text(json.dumps(state) + '\n')
         temporary.replace(state_path())
@@ -223,7 +244,14 @@ def cleanup(token):
     if state['token'] != token:
         return
     errors = []
+    if 'cohere_container' in state:
+        try:
+            cohere.stop(state['cohere_container'])
+        except (OSError, subprocess.SubprocessError) as exc:
+            errors.append(cohere.PROFILE + ': ' + str(exc))
     for name in selected(state.get('profiles')):
+        if name == cohere.PROFILE:
+            continue
         try:
             # is-active alone misses a scope still deactivating during a swap.
             if unit_state(name + '.scope') not in ('inactive', 'failed'):
@@ -258,9 +286,18 @@ def stop():
 def status():
     print('llama-swap:', service_state())
     names = PROFILES
+    cohere_container = None
     if state_path().exists():
-        state = state_path().read_text()
-        print(state.strip())
-        names = selected(json.loads(state).get('profiles'))
+        raw_state = state_path().read_text()
+        print(raw_state.strip())
+        state = json.loads(raw_state)
+        names = selected(state.get('profiles'))
+        cohere_container = state.get('cohere_container')
+        if cohere_container and cohere.PROFILE not in names:
+            names += (cohere.PROFILE,)
     for name in names:
-        print(name, 'active' if core.scope_active({'scope': name}) else 'inactive')
+        if name == cohere.PROFILE:
+            active = cohere_container and cohere.owned_container(cohere_container)
+        else:
+            active = core.scope_active({'scope': name})
+        print(name, 'active' if active else 'inactive')

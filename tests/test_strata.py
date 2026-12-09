@@ -260,7 +260,8 @@ class StrataTests(unittest.TestCase):
         self.assertEqual(without_gyros['healthCheckTimeout'], 300)
         self.assertEqual(without_gyros['unloadTimeout'], 40)
         self.assertTrue(default['groups']['local']['exclusive'])
-        self.assertEqual({m['proxy'] for m in default['models'].values()}, {'http://127.0.0.1:1257'})
+        self.assertEqual({m['proxy'] for m in default['models'].values()},
+                         {'http://127.0.0.1:1236', 'http://127.0.0.1:1257'})
         for names in ([], ['gyros', 'gyros'], ['unknown']):
             with self.assertRaises(ValueError):
                 swap.config(profiles=names)

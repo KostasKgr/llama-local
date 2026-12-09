@@ -5,7 +5,7 @@ import json
 import shlex
 import subprocess
 import sys
-from lib import core, opencode, pi, swap, strata
+from lib import cohere, core, opencode, pi, swap, strata
 
 
 def main():
@@ -13,20 +13,25 @@ def main():
     sub = parser.add_subparsers(dest='action', required=True)
     swap_cmd = sub.add_parser('swap', help='Manage the optional exclusive llama-swap coordinator')
     swap_sub = swap_cmd.add_subparsers(dest='swap_action', required=True)
-    for action in ('install', 'config', 'start', 'status', 'stop', '_serve', '_cleanup'):
+    for action in ('install', 'install-cohere', 'config', 'start', 'status', 'stop',
+                   '_serve', '_cleanup', '_stop-cohere'):
         command = swap_sub.add_parser(action)
         if action in ('config', 'start', '_serve'):
             command.add_argument('--port', type=int, default=1235)
             command.add_argument('--backend-port', type=int, default=1236)
             command.add_argument('--windows-backend-port', type=int, default=1257)
-            command.add_argument('--profiles', nargs='+', choices=core.PROFILES)
+            command.add_argument('--profiles', nargs='+', choices=swap.PROFILES)
+            command.add_argument('--with-cohere', action='store_true', help=argparse.SUPPRESS)
         if action in ('_serve', '_cleanup'):
             command.add_argument('--token', required=True)
         if action == '_serve':
             command.add_argument('--run-dir', required=True)
+        if action == '_stop-cohere':
+            command.add_argument('--container', required=True)
     for action in ('install', 'verify', 'start', 'stop', 'status', 'smoke'):
         cmd = sub.add_parser(action)
-        cmd.add_argument('profile', choices=core.PROFILES, nargs='?' if action == 'status' else None)
+        choices = swap.PROFILES if action == 'install' else core.PROFILES
+        cmd.add_argument('profile', choices=choices, nargs='?' if action == 'status' else None)
         if action == 'start':
             cmd.add_argument('--dry-run', action='store_true')
             for key, cast in core.FIELDS.items():
@@ -62,8 +67,12 @@ def main():
         strata.supervise(profile)
         return
     if args.action == 'swap':
+        if args.swap_action in ('config', 'start', '_serve'):
+            if args.with_cohere and args.profiles is not None and cohere.PROFILE not in args.profiles:
+                args.profiles.append(cohere.PROFILE)
         if args.swap_action == 'config':
-            print(swap.config(args.port, args.backend_port, args.windows_backend_port, args.profiles), end='')
+            print(swap.config(args.port, args.backend_port, args.windows_backend_port,
+                              args.profiles), end='')
         elif args.swap_action == 'start':
             swap.start(args.port, args.backend_port, args.windows_backend_port, args.profiles)
         elif args.swap_action == '_serve':
@@ -71,6 +80,10 @@ def main():
                        args.windows_backend_port, args.profiles)
         elif args.swap_action == '_cleanup':
             swap.cleanup(args.token)
+        elif args.swap_action == '_stop-cohere':
+            cohere.stop(args.container)
+        elif args.swap_action == 'install-cohere':
+            cohere.install()
         else:
             getattr(swap, args.swap_action)()
         return
@@ -90,7 +103,10 @@ def main():
             print(name, 'active' if active else 'cleanup pending' if pending else 'inactive', 'port', p['port'])
         return
     if args.action == 'install':
-        core.install(args.profile)
+        if args.profile == cohere.PROFILE:
+            cohere.install()
+        else:
+            core.install(args.profile)
         return
     if args.action == 'verify':
         p = core.load(args.profile)

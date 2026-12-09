@@ -33,15 +33,15 @@ def run(port=1235, backend_port=1236, windows_backend_port=1257, profiles=None, 
         raise ValueError('GPU is occupied; leave its owner running and retry when free')
     if not os.access(swap.binary(), os.X_OK):
         raise ValueError('Run python3 llama.py swap install first')
-    names = swap.selected(profiles)
+    names = swap.selected(swap.CHAT_PROFILES if profiles is None else profiles)
     if bonsai_long_context and 'bonsai25' not in names:
         raise ValueError('The long-context probe requires bonsai25 in the swap profiles')
-    swap.preflight(port, backend_port, windows_backend_port, profiles)
+    swap.preflight(port, backend_port, windows_backend_port, names)
     # A Windows server may have just released the public port (see core.wait_port).
     core.wait_port(port)
     token = uuid.uuid4().hex
     scopes = {name: name + '-trial-' + token for name in names}
-    config = json.loads(swap.config(port, backend_port, windows_backend_port, profiles))
+    config = json.loads(swap.config(port, backend_port, windows_backend_port, names))
     aliases = {name: core.load(name)['alias'] for name in scopes}
     for name, alias in aliases.items():
         config['models'][alias]['env'] = ['LLAMA_SWAP_MANAGED=1', 'LLAMA_SCOPE=' + scopes[name]]

@@ -85,7 +85,9 @@ class SwapTests(unittest.TestCase):
     def test_nano_and_seppia_can_run_together_on_distinct_ports(self):
         nano = cohere.NANO_PROFILE
         seppia = core.load('seppia')['alias']
-        cfg = json.loads(swap.config(1235, 1236, 1257))
+        with patch.dict(os.environ):
+            os.environ.pop('COHERE_NANO_KV_CACHE_MIB', None)
+            cfg = json.loads(swap.config(1235, 1236, 1257))
         self.assertEqual(cfg['groups']['seppia-nano'], {
             'members': [seppia, nano], 'swap': False, 'exclusive': True})
         self.assertEqual(cfg['groups']['local'], {
@@ -96,11 +98,22 @@ class SwapTests(unittest.TestCase):
         nano_cmd = shlex.split(cfg['models'][nano]['cmd'])
         self.assertEqual(nano_cmd[nano_cmd.index('--gpu-memory-utilization') + 1], '0.08')
         self.assertEqual(nano_cmd[nano_cmd.index('--kv-cache-memory-bytes') + 1], '134217728')
-        self.assertEqual(nano_cmd[nano_cmd.index('--max-num-seqs') + 1], '1')
+        self.assertEqual(nano_cmd[nano_cmd.index('--max-num-seqs') + 1], '10')
         self.assertEqual(nano_cmd[nano_cmd.index('--max-num-batched-tokens') + 1], '512')
         shared_port = json.loads(swap.config(1235, 1236, 1236, ['seppia', nano]))
         self.assertEqual(shared_port['groups'], {'local': {
             'members': [seppia, nano], 'swap': True, 'exclusive': True}})
+
+    def test_nano_kv_cache_override_only_applies_to_nano(self):
+        with patch.dict(os.environ, {'COHERE_NANO_KV_CACHE_MIB': '256'}):
+            models = json.loads(swap.config(profiles=list(cohere.MODELS)))['models']
+        nano_cmd = shlex.split(models[cohere.NANO_PROFILE]['cmd'])
+        self.assertEqual(nano_cmd[nano_cmd.index('--kv-cache-memory-bytes') + 1], '268435456')
+        self.assertNotIn('--kv-cache-memory-bytes', shlex.split(models[cohere.PROFILE]['cmd']))
+        for value in ('0', '-1', 'invalid'):
+            with self.subTest(value=value), patch.dict(os.environ, {'COHERE_NANO_KV_CACHE_MIB': value}):
+                with self.assertRaisesRegex(ValueError, 'COHERE_NANO_KV_CACHE_MIB must be a positive integer'):
+                    swap.config(profiles=[cohere.NANO_PROFILE])
 
     def test_config_is_read_only_and_quotes_paths(self):
         with tempfile.TemporaryDirectory(prefix='swap path ') as temp:

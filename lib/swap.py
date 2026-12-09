@@ -184,9 +184,9 @@ def start(port=1235, backend_port=1236, windows_backend_port=None, profiles=None
     preflight(port, backend_port, windows_backend_port, profiles)
     token = uuid.uuid4().hex
     run_dir = directory() / token
+    resolved_config = config(port, backend_port, windows_backend_port, names, token=token)
     run_dir.mkdir(parents=True)
-    (run_dir / 'config.yaml').write_text(config(
-        port, backend_port, windows_backend_port, names, token=token))
+    (run_dir / 'config.yaml').write_text(resolved_config)
     launcher = [sys.executable, str(core.ROOT / 'llama.py'), 'swap']
     cleanup_cmd = shlex.join(launcher + ['_cleanup', '--token', token])
     # Transient services inherit the manager environment, not the caller's.

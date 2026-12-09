@@ -36,9 +36,15 @@ def cache_mount():
 
 def command(profile, name, port):
     if profile == NANO_PROFILE:
+        try:
+            cache_mib = int(os.environ.get('COHERE_NANO_KV_CACHE_MIB', '128'))
+            if cache_mib <= 0:
+                raise ValueError
+        except ValueError:
+            raise ValueError('COHERE_NANO_KV_CACHE_MIB must be a positive integer') from None
         # vLLM checks the utilization budget at initialization even with a fixed KV cache.
-        limits = ['--gpu-memory-utilization', '0.08', '--kv-cache-memory-bytes', str(128 * 1024**2),
-                  '--max-num-seqs', '1', '--max-num-batched-tokens', '512']
+        limits = ['--gpu-memory-utilization', '0.08', '--kv-cache-memory-bytes', str(cache_mib * 1024**2),
+                  '--max-num-seqs', '10', '--max-num-batched-tokens', '512']
     else:
         limits = ['--gpu-memory-utilization', '0.45',
                   '--max-num-seqs', '8', '--max-num-batched-tokens', '4096']

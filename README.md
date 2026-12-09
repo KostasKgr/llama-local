@@ -555,9 +555,10 @@ quality, long-running scheduling fairness or recovery from a systemd manager cra
 ### MP3 transcription with Cohere
 
 The profile names are also the API model IDs. Install both from WSL before
-starting the default coordinator. The installer pulls the [pinned vLLM image](lib/cohere.py)
-and downloads the model files to `downloads/cohere-transcribe/`. Docker with
-NVIDIA GPU support in WSL is required.
+starting the default coordinator. The [Cohere launcher](lib/cohere.py) defines
+GPU cache and concurrency settings. The installer pulls its pinned vLLM image and
+downloads the model files to `downloads/cohere-transcribe/`. Docker with NVIDIA
+GPU support in WSL is required.
 
 ```bash
 python3 llama.py install cohere-transcribe-2
@@ -567,10 +568,11 @@ python3 llama.py swap start
 ```
 
 Use `model=cohere-transcribe-2-nano` for transcription alongside Seppia. Nano
-processes one audio chunk at a time with a small GPU cache so the two models can
-share VRAM. `cohere-transcribe-2` runs on its own. Both APIs use the same public
-port. The first request for an unloaded model waits for it to load. Each Cohere
-profile retains its compiled CUDA and Triton kernels in Docker volumes.
+batches audio chunks within its fixed GPU KV cache. The sequence limit fits the
+default cache at full decoder context. `cohere-transcribe-2` runs on its own.
+Both APIs use the same public port. The first request for an unloaded model waits
+for it to load. Each Cohere profile retains its compiled CUDA and Triton kernels
+in Docker volumes.
 
 ```bash
 curl --fail-with-body --silent --show-error \
@@ -583,6 +585,15 @@ curl --fail-with-body --silent --show-error \
 Use the path to your MP3 after `@`. Add `-F 'language=en'` to specify English,
 or redirect the last command to save the text. The model also appears in the
 dashboard's Transcription playground.
+
+Set `COHERE_NANO_KV_CACHE_MIB` to override Nano's GPU KV cache size for the next
+coordinator start. The value is a positive integer in MiB. Check the generated
+configuration with `swap config` before starting with the same environment.
+
+```bash
+COHERE_NANO_KV_CACHE_MIB=256 python3 llama.py swap config
+COHERE_NANO_KV_CACHE_MIB=256 python3 llama.py swap start
+```
 
 ## Artifacts
 

@@ -15,7 +15,7 @@ class SwapTests(unittest.TestCase):
         before = {name: core.command(core.load(name)) for name in swap.CHAT_PROFILES}
         config = json.loads(swap.config())
         self.assertEqual(set(config['models']),
-                         {core.load(n)['alias'] for n in swap.CHAT_PROFILES} | {cohere.PROFILE})
+                         {core.load(n)['alias'] for n in swap.CHAT_PROFILES} | set(cohere.MODELS))
         for name in swap.CHAT_PROFILES:
             entry = config['models'][core.load(name)['alias']]
             self.assertEqual(shlex.split(entry['cmd'])[-4:], ['start', name, '--port', '1236'])
@@ -49,7 +49,7 @@ class SwapTests(unittest.TestCase):
             self.assertEqual({c.args[0]['scope']: c.args[0]['port'] for c in preflight.call_args_list},
                              {'bolt35': 1257, 'swift15': 1257, 'bonsai25': 1257, 'gyros': 1257,
                               'qwen4': 1257, 'seppia': 1257})
-            cohere_preflight.assert_called_once_with()
+            self.assertEqual([c.args[0] for c in cohere_preflight.call_args_list], list(cohere.MODELS))
 
     def test_cohere_is_in_the_same_swap_group_as_seppia(self):
         cfg = json.loads(swap.config(1235, 1236, 1257, ['seppia', cohere.PROFILE], token='mine'))
@@ -60,7 +60,7 @@ class SwapTests(unittest.TestCase):
         self.assertEqual(cfg['models'][seppia]['proxy'], 'http://127.0.0.1:1257')
         self.assertEqual(entry['proxy'], 'http://127.0.0.1:1236')
         self.assertEqual(entry['capabilities'], {'in': ['audio'], 'out': ['text']})
-        name = cohere.container_name('mine')
+        name = cohere.container_name(cohere.PROFILE, 'mine')
         cmd = shlex.split(entry['cmd'])
         self.assertEqual(cmd[cmd.index('--name') + 1], name)
         self.assertIn(f'type=volume,source=llama-local-{cohere.PROFILE}-cuda,target=/root/.nv/ComputeCache', cmd)
@@ -68,6 +68,39 @@ class SwapTests(unittest.TestCase):
         self.assertEqual(shlex.split(entry['cmdStop'])[-3:], ['_stop-cohere', '--container', name])
         chat_only = json.loads(swap.config(profiles=['seppia']))
         self.assertEqual(list(chat_only['models']), [seppia])
+
+    def test_cohere_models_use_separate_weights_and_kernel_caches(self):
+        profiles = [cohere.PROFILE, cohere.NANO_PROFILE]
+        cfg = json.loads(swap.config(profiles=profiles, token='mine'))
+        self.assertEqual(cfg['groups']['local']['members'], profiles)
+        for profile in profiles:
+            entry = cfg['models'][profile]
+            cmd = shlex.split(entry['cmd'])
+            self.assertEqual(cmd[cmd.index('--served-model-name') + 1], profile)
+            self.assertIn(f'/huggingface/{cohere.snapshot(profile)}', cmd)
+            self.assertIn(f'type=volume,source=llama-local-{profile}-cuda,target=/root/.nv/ComputeCache', cmd)
+            self.assertIn(f'type=volume,source=llama-local-{profile}-triton,target=/root/.triton/cache', cmd)
+            self.assertEqual(shlex.split(entry['cmdStop'])[-1], cohere.container_name(profile, 'mine'))
+
+    def test_nano_and_seppia_can_run_together_on_distinct_ports(self):
+        nano = cohere.NANO_PROFILE
+        seppia = core.load('seppia')['alias']
+        cfg = json.loads(swap.config(1235, 1236, 1257))
+        self.assertEqual(cfg['groups']['seppia-nano'], {
+            'members': [seppia, nano], 'swap': False, 'exclusive': True})
+        self.assertEqual(cfg['groups']['local'], {
+            'members': [name for name in cfg['models'] if name not in (seppia, nano)],
+            'swap': True, 'exclusive': True})
+        self.assertEqual(cfg['models'][nano]['proxy'], 'http://127.0.0.1:1236')
+        self.assertEqual(cfg['models'][seppia]['proxy'], 'http://127.0.0.1:1257')
+        nano_cmd = shlex.split(cfg['models'][nano]['cmd'])
+        self.assertEqual(nano_cmd[nano_cmd.index('--gpu-memory-utilization') + 1], '0.08')
+        self.assertEqual(nano_cmd[nano_cmd.index('--kv-cache-memory-bytes') + 1], '134217728')
+        self.assertEqual(nano_cmd[nano_cmd.index('--max-num-seqs') + 1], '1')
+        self.assertEqual(nano_cmd[nano_cmd.index('--max-num-batched-tokens') + 1], '512')
+        shared_port = json.loads(swap.config(1235, 1236, 1236, ['seppia', nano]))
+        self.assertEqual(shared_port['groups'], {'local': {
+            'members': [seppia, nano], 'swap': True, 'exclusive': True}})
 
     def test_config_is_read_only_and_quotes_paths(self):
         with tempfile.TemporaryDirectory(prefix='swap path ') as temp:
@@ -164,7 +197,7 @@ class SwapTests(unittest.TestCase):
                 patch.object(swap, 'unit_state', return_value='inactive'), \
                 patch.object(core, 'load', return_value={'scope': 'seppia'}), \
                 patch.object(core, 'wait_windows_exit'), patch.object(cohere, 'stop') as stop:
-            name = cohere.container_name('mine')
+            name = cohere.container_name(cohere.PROFILE, 'mine')
             swap.directory().mkdir(parents=True)
             swap.state_path().write_text(json.dumps({
                 'token': 'mine', 'profiles': ['seppia'], 'cohere_container': name}))
@@ -224,7 +257,8 @@ class SwapTests(unittest.TestCase):
                 patch.object(core, 'load', return_value={}), patch.dict(os.environ):
             with self.assertRaises(subprocess.CalledProcessError):
                 swap.serve('mine', temp, 1235, 1236)
-            stop_cohere.assert_called_once_with(cohere.container_name('mine'))
+            self.assertEqual([c.args[0] for c in stop_cohere.call_args_list],
+                             [cohere.container_name(profile, 'mine') for profile in cohere.MODELS])
             self.assertFalse(swap.state_path().exists())
             self.assertFalse(swap.managed())
 

@@ -431,10 +431,10 @@ smoke all passed. Raw results are under ignored `logs/swap/` and `logs/bonsai25/
 ## On-demand serving with llama-swap
 
 By default, the optional coordinator exposes Bolt, Swift, Bonsai, Gyro-S, Qwen4,
-Seppia, and [Cohere Transcribe 2](#mp3-transcription-with-cohere) at
+Seppia, and both [Cohere Transcribe 2 profiles](#mp3-transcription-with-cohere) at
 `http://127.0.0.1:1235/v1`. Chat backends run on Windows behind private port 1257.
-Cohere runs in WSL behind port 1236. Switching stops the current backend before
-starting the next.
+Cohere runs in WSL behind port 1236. Seppia and Nano can run together on distinct
+backend ports. Selecting any other model unloads the pair and runs that model alone.
 The coordinator does not load models at startup or unload them on an idle timer.
 
 ```bash
@@ -502,7 +502,7 @@ Generated config, coordinator logs and ownership state live under ignored
 `logs/swap/`. Model server logs remain under `logs/<profile>/`.
 Keep the active ownership marker and lock file intact while the coordinator runs.
 Model switches reload weights and discard backend in-memory prompt/KV caches;
-clients must allow for cold-load latency. The default group uses a 960-second
+clients must allow for cold-load latency. The default selection uses a 960-second
 readiness timeout and a 90-second graceful unload timeout. A selection without
 Gyro-S uses 300 and 40 seconds respectively. The pinned proxy scheduler
 waits for active requests before swapping and may batch requests for the current
@@ -554,28 +554,28 @@ quality, long-running scheduling fairness or recovery from a systemd manager cra
 
 ### MP3 transcription with Cohere
 
-`cohere-transcribe-2` is the profile name and API model ID. Install it once from
-WSL before starting llama-swap. The installer pulls the [pinned vLLM image](lib/cohere.py)
+The profile names are also the API model IDs. Install both from WSL before
+starting the default coordinator. The installer pulls the [pinned vLLM image](lib/cohere.py)
 and downloads the model files to `downloads/cohere-transcribe/`. Docker with
 NVIDIA GPU support in WSL is required.
 
 ```bash
 python3 llama.py install cohere-transcribe-2
+python3 llama.py install cohere-transcribe-2-nano
 python3 llama.py swap stop  # if the coordinator is already running
 python3 llama.py swap start
 ```
 
-Use `--profiles seppia cohere-transcribe-2` to serve those two profiles. They share the
-swap group. An MP3 request unloads the active chat model before starting Cohere
-on the WSL backend port. The next chat request switches back. Both APIs use the
-same public port. The first request after a switch waits for its model to load.
-Docker volumes retain compiled CUDA and Triton kernels across swaps. Cohere
-populates those caches as it encounters kernels for the first time.
+Use `model=cohere-transcribe-2-nano` for transcription alongside Seppia. Nano
+processes one audio chunk at a time with a small GPU cache so the two models can
+share VRAM. `cohere-transcribe-2` runs on its own. Both APIs use the same public
+port. The first request for an unloaded model waits for it to load. Each Cohere
+profile retains its compiled CUDA and Triton kernels in Docker volumes.
 
 ```bash
 curl --fail-with-body --silent --show-error \
   http://127.0.0.1:1235/v1/audio/transcriptions \
-  -F 'model=cohere-transcribe-2' \
+  -F 'model=cohere-transcribe-2-nano' \
   -F 'file=@recording.mp3;type=audio/mpeg' \
   -F 'response_format=json' | jq -er '.text'
 ```

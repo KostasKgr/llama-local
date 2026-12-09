@@ -11,7 +11,7 @@ from lib import cohere, core, opencode, pi, swap, strata
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
-    swap_cmd = sub.add_parser('swap', help='Manage the optional exclusive llama-swap coordinator')
+    swap_cmd = sub.add_parser('swap', help='Manage the on-demand llama-swap coordinator')
     swap_sub = swap_cmd.add_subparsers(dest='swap_action', required=True)
     for action in ('install', 'install-cohere', 'config', 'start', 'status', 'stop',
                    '_serve', '_cleanup', '_stop-cohere'):
@@ -83,7 +83,7 @@ def main():
         elif args.swap_action == '_stop-cohere':
             cohere.stop(args.container)
         elif args.swap_action == 'install-cohere':
-            cohere.install()
+            cohere.install(cohere.PROFILE)
         else:
             getattr(swap, args.swap_action)()
         return
@@ -103,8 +103,8 @@ def main():
             print(name, 'active' if active else 'cleanup pending' if pending else 'inactive', 'port', p['port'])
         return
     if args.action == 'install':
-        if args.profile == cohere.PROFILE:
-            cohere.install()
+        if args.profile in cohere.MODELS:
+            cohere.install(args.profile)
         else:
             core.install(args.profile)
         return

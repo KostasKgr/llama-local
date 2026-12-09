@@ -1,4 +1,4 @@
-"""Optional exclusive llama-swap coordinator using backend-aware launchers."""
+"""On-demand llama-swap coordinator using backend-aware launchers."""
 import fcntl
 import json
 import os
@@ -14,7 +14,7 @@ import uuid
 from . import cohere, core
 
 CHAT_PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'seppia')
-PROFILES = (*CHAT_PROFILES, cohere.PROFILE)
+PROFILES = (*CHAT_PROFILES, *cohere.MODELS)
 UNIT = 'llama-local-swap.service'
 
 
@@ -74,11 +74,12 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
     names = selected(profiles)
     launcher = [sys.executable, str(core.ROOT / 'llama.py')]
     models = {}
+    seppia_alias = None
     for name in names:
-        if name == cohere.PROFILE:
-            container = cohere.container_name(token)
+        if name in cohere.MODELS:
+            container = cohere.container_name(name, token)
             models[name] = {
-                'cmd': shlex.join(cohere.command(container, backend_port)),
+                'cmd': shlex.join(cohere.command(name, container, backend_port)),
                 'cmdStop': shlex.join(launcher + ['swap', '_stop-cohere', '--container', container]),
                 'proxy': f'http://127.0.0.1:{backend_port}',
                 'checkEndpoint': '/health',
@@ -87,6 +88,8 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
             continue
         p = core.load(name)
         number = profile_port(p, backend_port, windows_backend_port)
+        if name == 'seppia':
+            seppia_alias = p['alias']
         models[p['alias']] = {
             'cmd': shlex.join(launcher + ['start', name, '--port', str(number)]),
             'cmdStop': shlex.join(launcher + ['stop', name]),
@@ -94,6 +97,16 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
             'proxy': f'http://127.0.0.1:{number}',
             'checkEndpoint': '/health',
         }
+    nano = cohere.NANO_PROFILE
+    pair = []
+    if seppia_alias and nano in models and models[seppia_alias]['proxy'] != models[nano]['proxy']:
+        pair = [seppia_alias, nano]
+    single = [model for model in models if model not in pair]
+    groups = {}
+    if single:
+        groups['local'] = {'members': single, 'swap': True, 'exclusive': True}
+    if pair:
+        groups['seppia-nano'] = {'members': pair, 'swap': False, 'exclusive': True}
     # JSON is valid YAML, so generation needs no extra YAML dependency.
     return json.dumps({
         'healthCheckTimeout': 960 if 'gyros' in names else 300,
@@ -101,7 +114,7 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
         'globalTTL': 0,
         'sendLoadingState': False,
         'models': models,
-        'groups': {'local': {'members': list(models), 'swap': True, 'exclusive': True}},
+        'groups': groups,
     }, indent=2) + '\n'
 
 
@@ -151,10 +164,10 @@ def preflight(port, backend_port, windows_backend_port=None, profiles=None):
             sock.settimeout(2)
             if sock.connect_ex(('127.0.0.1', number)) == 0:
                 raise ValueError(f'Port {number} occupied; stop its owner first')
-    # Fixed scopes and backend port intentionally serialize these profiles.
+    # Each backend port can be used by only one running model.
     for name in selected(profiles):
-        if name == cohere.PROFILE:
-            cohere.preflight()
+        if name in cohere.MODELS:
+            cohere.preflight(name)
             continue
         p = core.load(name)
         p['port'] = profile_port(p, backend_port, windows_backend_port)
@@ -179,7 +192,7 @@ def start(port=1235, backend_port=1236, windows_backend_port=None, profiles=None
     # Transient services inherit the manager environment, not the caller's.
     profile_env = []
     for name in names:
-        if name == cohere.PROFILE:
+        if name in cohere.MODELS:
             continue
         prefix = core.PROFILES[name][0]
         for key in core.FIELDS:
@@ -216,8 +229,9 @@ def serve(token, run_dir, port, backend_port, windows_backend_port=None, profile
         state = {'token': token, 'port': port, 'backend_port': backend_port,
                  'windows_backend_port': windows_backend_port, 'run_dir': str(run_dir),
                  'profiles': list(names)}
-        if cohere.PROFILE in names:
-            state['cohere_container'] = cohere.container_name(token)
+        containers = {name: cohere.container_name(name, token) for name in names if name in cohere.MODELS}
+        if containers:
+            state['cohere_containers'] = containers
         temporary = Path(run_dir) / 'active.json'
         temporary.write_text(json.dumps(state) + '\n')
         temporary.replace(state_path())
@@ -235,6 +249,13 @@ def serve(token, run_dir, port, backend_port, windows_backend_port=None, profile
             cleanup(token)
 
 
+def cohere_containers(state):
+    containers = state.get('cohere_containers', {})
+    if 'cohere_container' in state:
+        return {cohere.PROFILE: state['cohere_container'], **containers}
+    return containers
+
+
 def cleanup(token):
     """Only an instance that passed preflight may stop the reserved scopes."""
     try:
@@ -244,13 +265,13 @@ def cleanup(token):
     if state['token'] != token:
         return
     errors = []
-    if 'cohere_container' in state:
+    for profile, container in cohere_containers(state).items():
         try:
-            cohere.stop(state['cohere_container'])
+            cohere.stop(container)
         except (OSError, subprocess.SubprocessError) as exc:
-            errors.append(cohere.PROFILE + ': ' + str(exc))
+            errors.append(profile + ': ' + str(exc))
     for name in selected(state.get('profiles')):
-        if name == cohere.PROFILE:
+        if name in cohere.MODELS:
             continue
         try:
             # is-active alone misses a scope still deactivating during a swap.
@@ -286,18 +307,18 @@ def stop():
 def status():
     print('llama-swap:', service_state())
     names = PROFILES
-    cohere_container = None
+    containers = {}
     if state_path().exists():
         raw_state = state_path().read_text()
         print(raw_state.strip())
         state = json.loads(raw_state)
         names = selected(state.get('profiles'))
-        cohere_container = state.get('cohere_container')
-        if cohere_container and cohere.PROFILE not in names:
-            names += (cohere.PROFILE,)
+        containers = cohere_containers(state)
+        names = tuple(dict.fromkeys((*names, *containers)))
     for name in names:
-        if name == cohere.PROFILE:
-            active = cohere_container and cohere.owned_container(cohere_container)
+        if name in cohere.MODELS:
+            container = containers.get(name)
+            active = container and cohere.owned_container(container)
         else:
             active = core.scope_active({'scope': name})
         print(name, 'active' if active else 'inactive')

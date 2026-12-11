@@ -111,6 +111,21 @@ class CoreTests(unittest.TestCase):
         self.assertNotIn('--kv-unified', args)
         self.assertNotIn('-md', args)
 
+    def test_qwen4_cyber_changes_only_the_model_and_speculation(self):
+        stock, cyber = core.load('qwen4'), core.load('qwen4-cyber')
+        changed = {'model', 'spec', 'alias', 'opencode', 'scope', 'draft_cache_k', 'draft_cache_v', 'lora'}
+        self.assertEqual({k: v for k, v in stock.items() if k not in changed},
+                         {k: v for k, v in cyber.items() if k not in changed})
+        # The projector is byte-for-byte the one qwen4 pins, so both pins must move together.
+        pin = [a for a in core.manifest('models')['qwen4'] if a['file'] == stock['mmproj']]
+        self.assertEqual([a for a in core.manifest('models')['qwen4-cyber'] if a['file'] == cyber['mmproj']], pin)
+        args = core.command(cyber)
+        self.assertEqual(args[args.index('--spec-type') + 1], 'none')
+        for flag in ('--lora', '--spec-draft-n-max', '--cache-type-k-draft'):
+            self.assertNotIn(flag, args)
+        with self.assertRaisesRegex(ValueError, 'Unsupported speculation'):
+            core.load('qwen4-cyber', {'spec': 'draft-mtp'})
+
     def test_qwen4_optional_lora_preserves_existing_launch_and_checks_local_file(self):
         lora = 'adapters/language test.gguf'
         with patch.object(core, 'load_env_file', return_value={'QWEN4_LORA': lora}), \

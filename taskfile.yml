@@ -33,5 +33,6 @@ tasks:
       - python3 llama.py start gyros --dry-run > /dev/null
       - python3 llama.py start bonsai25 --dry-run > /dev/null
       - python3 llama.py start qwen4 --dry-run > /dev/null
+      - python3 llama.py start qwen4-cyber --dry-run > /dev/null
       - python3 llama.py start seppia --dry-run > /dev/null
       - python3 llama.py swap config > /dev/null

@@ -48,7 +48,7 @@ class SwapTests(unittest.TestCase):
             self.assertEqual(checked, [('127.0.0.1', 1235), ('127.0.0.1', 1236), ('127.0.0.1', 1257)])
             self.assertEqual({c.args[0]['scope']: c.args[0]['port'] for c in preflight.call_args_list},
                              {'bolt35': 1257, 'swift15': 1257, 'bonsai25': 1257, 'gyros': 1257,
-                              'qwen4': 1257, 'seppia': 1257})
+                              'qwen4': 1257, 'qwen4-cyber': 1257, 'seppia': 1257})
             self.assertEqual([c.args[0] for c in cohere_preflight.call_args_list], list(cohere.MODELS))
 
     def test_cohere_is_in_the_same_swap_group_as_seppia(self):
@@ -119,7 +119,7 @@ class SwapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='swap path ') as temp:
             with patch.object(core, 'ROOT', Path(temp)), patch.object(core, 'load', side_effect=[
                 {'alias': 'bolt'}, {'alias': 'swift'}, {'alias': 'bonsai'}, {'alias': 'gyros'},
-                {'alias': 'qwen4'}, {'alias': 'seppia'}]):
+                {'alias': 'qwen4'}, {'alias': 'qwen4-cyber'}, {'alias': 'seppia'}]):
                 config = json.loads(swap.config(18001, 18002))
                 self.assertEqual(list(Path(temp).iterdir()), [])
                 self.assertEqual(shlex.split(config['models']['bolt']['cmd'])[1],
@@ -180,6 +180,7 @@ class SwapTests(unittest.TestCase):
                 ['systemctl', '--user', 'stop', 'swift15.scope'],
                 ['systemctl', '--user', 'stop', 'bonsai25.scope'],
                 ['systemctl', '--user', 'stop', 'qwen4.scope'],
+                ['systemctl', '--user', 'stop', 'qwen4-cyber.scope'],
                 ['systemctl', '--user', 'stop', 'seppia.scope']])
             stop_gyros.assert_called_once_with({'scope': 'gyros'})
             self.assertFalse(swap.state_path().exists())
@@ -190,18 +191,19 @@ class SwapTests(unittest.TestCase):
                     'bonsai25': {'scope': 'bonsai25', 'platform': 'windows'},
                     'gyros': {'scope': 'gyros', 'platform': 'windows'},
                     'qwen4': {'scope': 'qwen4', 'platform': 'windows'},
+                    'qwen4-cyber': {'scope': 'qwen4-cyber', 'platform': 'windows'},
                     'seppia': {'scope': 'seppia', 'platform': 'windows', 'backend': 'seppia'}}
         with tempfile.TemporaryDirectory() as temp, patch.object(core, 'ROOT', Path(temp)), \
                 patch.object(swap, 'unit_state', return_value='active'), \
                 patch.object(core, 'load', side_effect=profiles.get), \
-                patch.object(core, 'windows_server_running', side_effect=[True, False, False, False, False, False]) as running, \
+                patch.object(core, 'windows_server_running', side_effect=[True, False, False, False, False, False, False]) as running, \
                 patch('lib.strata.stop') as stop_gyros, \
                 patch('lib.core.time.sleep'), patch('lib.swap.subprocess.run'):
             swap.directory().mkdir(parents=True)
             swap.state_path().write_text(json.dumps({'token': 'mine'}))
             swap.cleanup('mine')
             self.assertEqual([c.args[0]['scope'] for c in running.call_args_list],
-                             ['swift15', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'seppia'])
+                             ['swift15', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'qwen4-cyber', 'seppia'])
             stop_gyros.assert_called_once_with(profiles['gyros'])
             self.assertFalse(swap.state_path().exists())
 

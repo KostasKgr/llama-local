@@ -13,7 +13,7 @@ import uuid
 
 from . import cohere, core
 
-CHAT_PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'seppia')
+CHAT_PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'qwen4-cyber', 'seppia')
 PROFILES = (*CHAT_PROFILES, *cohere.MODELS)
 UNIT = 'llama-local-swap.service'
 

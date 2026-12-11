@@ -32,7 +32,7 @@ generation = ({'max_tokens': 2048} if p.get('reasoning_effort') == 'high' else
 if name == 'gyros':
     generation['reasoning_effort'] = 'none'
 text_question, text_answer = 'What is 2 + 2? Answer with the number only.', '4'
-if name in ('qwen4', 'seppia'):
+if name in ('qwen4', 'qwen4-cyber', 'seppia'):
     text_question = 'Work through 47 times 68 plus 19, then give only the final number.'
     text_answer = '3215'
 process = None
@@ -57,7 +57,7 @@ try:
         'model': p['alias'], 'messages': [{'role': 'user', 'content': text_question}], **generation})
     message = record['response']['choices'][0]['message']
     assert text_answer in message['content']
-    if name in ('qwen4', 'seppia'):
+    if name in ('qwen4', 'qwen4-cyber', 'seppia'):
         assert message.get('reasoning_content'), 'Expected reasoning with the default high effort'
     if name == 'seppia':
         stats = record['seppia_stats'] = probes.request(base, '/v1/stats')

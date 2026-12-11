@@ -94,5 +94,19 @@
       "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
       "size": 902822144
     }
+  ],
+  "qwen4-cyber": [
+    {
+      "file": "qwen4-cyber/Qwen4-35B-A3B-Cyber-IQ4_XS.gguf",
+      "url": "https://huggingface.co/sergiogmn/Qwen4-35B-A3B-Cyber-GGUF/resolve/a9f200d7d361c32648c305201b919bf5f826dd95/Qwen4-35B-A3B-Cyber-IQ4_XS.gguf",
+      "sha256": "c387a3c7382bc1f7ab3b9e4fe8e5fd7bb41a83fd3288b8ed4115927f50776dbf",
+      "size": 31885045600
+    },
+    {
+      "file": "qwen4/mmproj-BF16.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/mmproj-BF16.gguf",
+      "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+      "size": 902822144
+    }
   ]
 }

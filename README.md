@@ -62,6 +62,7 @@ registration are available through the explicit commands below.
 | bolt35 | b12110 CUDA 13.4, Windows-native | 65536 | f16/f16 | 2048/512 | separate DFlash, max 7 |
 | bonsai25 | PrismML b12178 CUDA 13.3, Windows-native | 262144 | q8_0/q8_0 | 2048/512 | embedded MTP, max 3 |
 | qwen4 | b13077 CUDA 13.5, Windows-native | 131072 | q8_0/q8_0 | 1024/256 | embedded MTP, max 2 |
+| qwen4-cyber | b13077 CUDA 13.5, Windows-native | 131072 | q8_0/q8_0 | 1024/256 | none |
 
 The llama.cpp profiles use full layer offload and Flash Attention. Swift, Bolt, and
 Bonsai use Direct I/O loading. Bolt and Bonsai use two checkpoints and a 2 GiB
@@ -90,6 +91,11 @@ high reasoning effort and the thinking-mode sampling from the
 `python3 llama.py smoke qwen4` exercises text reasoning and image input through
 those defaults. Qwen4 is in the default llama-swap group.
 Run `python3 llama.py pi add qwen4` to register the alias in Pi.
+
+The [Qwen4 Cyber profile](profiles/qwen4-cyber.json) runs a
+[Qwen4 variant](https://huggingface.co/sergiogmn/Qwen4-35B-A3B-Cyber-GGUF) with
+reduced refusals on security topics. It shares Qwen4's runtime, settings and
+vision projector. Its GGUF has no MTP head, so it decodes without speculation.
 
 Client registrations use a 16,384-token output allowance, which budgets space for
 both reasoning and the final answer in the 131,072-token context. Prompt text,
@@ -431,7 +437,7 @@ smoke all passed. Raw results are under ignored `logs/swap/` and `logs/bonsai25/
 ## On-demand serving with llama-swap
 
 By default, the optional coordinator exposes Bolt, Swift, Bonsai, Gyro-S, Qwen4,
-Seppia, and both [Cohere Transcribe 2 profiles](#mp3-transcription-with-cohere) at
+Qwen4 Cyber, Seppia, and both [Cohere Transcribe 2 profiles](#mp3-transcription-with-cohere) at
 `http://127.0.0.1:1235/v1`. Chat backends run on Windows behind private port 1257.
 Cohere runs in WSL behind port 1236. Seppia and Nano can run together on distinct
 backend ports. Selecting any other model unloads the pair and runs that model alone.

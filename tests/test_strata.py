@@ -239,7 +239,7 @@ class StrataTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'exec reached'):
                 strata.start(p)
         self.assertEqual([call.args[0]['scope'] for call in wait.call_args_list],
-                         ['bolt35', 'swift15', 'bonsai25', 'qwen4', 'seppia'])
+                         ['bolt35', 'swift15', 'bonsai25', 'qwen4', 'qwen4-cyber', 'seppia'])
 
     def test_wrong_ownership_token_refused(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(strata, 'root', return_value=Path(temp)):

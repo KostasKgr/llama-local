@@ -20,6 +20,7 @@ PROFILES = {'swift15': ('SWIFT', 'draft-mtp'),
             'bolt35': ('BOLT35', 'draft-dflash'),
             'bonsai25': ('BONSAI25', 'draft-mtp'),
             'qwen4': ('QWEN4', 'draft-mtp'),
+            'qwen4-cyber': ('QWEN4_CYBER', 'none'),
             'seppia': ('SEPPIA', 'dflash2'),
             'gyros': ('GYROS', 'dflash2')}
 def boolean(value):

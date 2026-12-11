@@ -1,0 +1,53 @@
+{
+  "runtime": "win-b13077-cuda13.5",
+  "platform": "windows",
+  "model": "qwen4-cyber/Qwen4-35B-A3B-Cyber-IQ4_XS.gguf",
+  "mmproj": "qwen4/mmproj-BF16.gguf",
+  "mmproj_offload": false,
+  "context": 131072,
+  "parallel": 1,
+  "kv_unified": false,
+  "batch": 1024,
+  "ubatch": 256,
+  "cache_k": "q8_0",
+  "cache_v": "q8_0",
+  "cache_ram": 10240,
+  "ctx_checkpoints": 20,
+  "spec": "none",
+  "draft_max": 2,
+  "alias": "qwen4-35b-a3b-cyber-iq4-xs",
+  "load_mode": "mmap",
+  "lazy_mode": "on",
+  "tensor_override": "per_layer_token_embd=CPU",
+  "port": 1235,
+  "fit_off": true,
+  "reasoning_effort": "high",
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 0.0,
+    "repeat_penalty": 1.0
+  },
+  "opencode": {
+    "name": "Qwen4 35B-A3B Cyber IQ4_XS (128K)",
+    "output_tokens": 16384,
+    "reasoning": true,
+    "temperature": true,
+    "tool_call": true,
+    "modalities": {
+      "input": ["text", "image"],
+      "output": ["text"]
+    },
+    "options": {
+      "reasoningEffort": "high"
+    },
+    "variants": {
+      "none": {"reasoningEffort": "none"},
+      "low": {"reasoningEffort": "low"},
+      "high": {"reasoningEffort": "high"},
+      "xhigh": {"reasoningEffort": "xhigh"}
+    }
+  }
+}

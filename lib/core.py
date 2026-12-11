@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import socket
 import subprocess
@@ -87,6 +87,16 @@ def load(name, overrides=None, *, scope=None):
         raise ValueError('Unsupported load mode')
     if any(p[k] not in ('f16', 'f32', 'bf16', 'q8_0', 'q4_0', 'q4_1', 'q5_0', 'q5_1', 'iq4_nl') for k in ('cache_k', 'cache_v')):
         raise ValueError('Unsupported KV format')
+    if name == 'qwen4':
+        lora = os.environ.get('QWEN4_LORA')
+        if lora is None:
+            lora = load_env_file().get('QWEN4_LORA', '')
+        if lora:
+            path = PureWindowsPath(lora)
+            if (path.anchor or '..' in path.parts or path.suffix.lower() != '.gguf'
+                    or any(char in lora for char in '\\,:')):
+                raise ValueError('QWEN4_LORA must be a single .gguf path relative to the models directory')
+            p['lora'] = lora
     return p
 
 
@@ -186,6 +196,8 @@ def command(p):
         args += ['--mmproj', model_arg(p, p['mmproj'])]
         if not p.get('mmproj_offload', True):
             args += ['--no-mmproj-offload']
+    if p.get('lora'):
+        args += ['--lora', model_arg(p, p['lora'])]
     for key, flag in [('lazy_mode', '--lazy-mode'), ('tensor_override', '--override-tensor'),
                       ('reasoning_effort', '--reasoning-effort')]:
         if key in p:
@@ -237,6 +249,8 @@ def preflight(p):
                   if '-of-' in a['file'] and Path(a['file']).parent == Path(p['model']).parent]
     if any(not (artifact_root(p) / 'models' / f).is_file() for f in files):
         raise ValueError('Model artifact missing; run install first')
+    if p.get('lora') and not (artifact_root(p) / 'models' / p['lora']).is_file():
+        raise ValueError(f"Configured LoRA file missing: {p['lora']}")
     with socket.socket() as sock:
         sock.settimeout(2)
         if sock.connect_ex(('127.0.0.1', p['port'])) == 0:

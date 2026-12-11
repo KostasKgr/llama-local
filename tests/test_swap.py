@@ -238,7 +238,8 @@ class SwapTests(unittest.TestCase):
                 patch.object(swap, 'service_state', return_value='inactive'), \
                 patch.object(swap, 'binary', return_value=Path('/bin/true')), \
                 patch.object(swap, 'preflight'), patch.object(swap, 'config', return_value='{}'), \
-                patch.dict(os.environ, {'SWIFT_CONTEXT': '65536', 'BOLT35_SPEC_TYPE': 'none'}), \
+                patch.dict(os.environ, {'SWIFT_CONTEXT': '65536', 'BOLT35_SPEC_TYPE': 'none',
+                                        'QWEN4_LORA': 'adapters/language test.gguf'}), \
                 patch('lib.swap.subprocess.run') as run:
             swap.start()
             args = run.call_args.args[0]
@@ -249,6 +250,7 @@ class SwapTests(unittest.TestCase):
             self.assertIn('KillMode=control-group', args)
             self.assertIn('--setenv=SWIFT_CONTEXT=65536', args)
             self.assertIn('--setenv=BOLT35_SPEC_TYPE=none', args)
+            self.assertIn('--setenv=QWEN4_LORA=adapters/language test.gguf', args)
             configs = list(Path(temp).glob('logs/swap/*/config.yaml'))
             self.assertEqual(len(configs), 1)
 

@@ -111,6 +111,26 @@ class CoreTests(unittest.TestCase):
         self.assertNotIn('--kv-unified', args)
         self.assertNotIn('-md', args)
 
+    def test_qwen4_optional_lora_preserves_existing_launch_and_checks_local_file(self):
+        lora = 'adapters/language test.gguf'
+        with patch.object(core, 'load_env_file', return_value={'QWEN4_LORA': lora}), \
+                patch.dict('os.environ', {}, clear=True):
+            profile = core.load('qwen4')
+            args = core.command(profile)
+            with patch.dict('os.environ', {'QWEN4_LORA': ''}):
+                stock_args = core.command(core.load('qwen4'))
+            idx = args.index('--lora')
+            self.assertEqual(args[idx + 1], core.model_arg(profile, lora))
+            self.assertEqual(args[:idx] + args[idx + 2:], stock_args)
+            with patch.dict('os.environ', {'QWEN4_LORA': '../other.gguf'}):
+                with self.assertRaisesRegex(ValueError, 'relative to the models directory'):
+                    core.load('qwen4')
+            with patch('lib.swap.guard'), patch('lib.core.os.access', return_value=True), \
+                    patch.object(Path, 'is_file', autospec=True,
+                                 side_effect=lambda path: path.name != 'language test.gguf'):
+                with self.assertRaisesRegex(ValueError, 'Configured LoRA file missing'):
+                    core.preflight(profile)
+
     def test_seppia_uses_tested_windows_command_and_shared_qwen_weights(self):
         profile = core.load('seppia')
         args = core.command(profile)

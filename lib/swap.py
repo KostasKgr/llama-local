@@ -195,7 +195,8 @@ def start(port=1235, backend_port=1236, windows_backend_port=None, profiles=None
         if name in cohere.MODELS:
             continue
         prefix = core.PROFILES[name][0]
-        for key in core.FIELDS:
+        keys = (*core.FIELDS, 'lora') if name == 'qwen4' else core.FIELDS
+        for key in keys:
             variable = prefix + '_' + ('SPEC_TYPE' if key == 'spec' else key.upper())
             if variable in os.environ:
                 profile_env.append('--setenv=' + variable + '=' + os.environ[variable])

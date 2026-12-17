@@ -513,12 +513,12 @@ python3 llama.py swap status
 python3 llama.py swap stop
 ```
 
-`install` downloads llama-swap v267 for Linux x86_64 from its
-[release](https://github.com/mostlygeek/llama-swap/releases/tag/v267), pinned by
+`install` downloads llama-swap v284 for Linux x86_64 from its
+[release](https://github.com/mostlygeek/llama-swap/releases/tag/v284), pinned by
 size and SHA-256 in `manifests/llama-swap.json`. Archives and the installed binary
 stay in ignored `downloads/` and `runtimes/`. It does not install model artifacts;
 install each selected profile separately. To start with only a subset, pass the
-installed profile names to `--profiles`.
+installed profile names to `--profiles`. The [v284 upgrade record](reports/swap/LLAMA_SWAP_V284_2026-12-17.md) lists the checks behind this pin.
 
 `config` prints the resolved YAML using JSON syntax (valid YAML), without writing
 anything or starting a server. `config` and `start` accept `--port`,

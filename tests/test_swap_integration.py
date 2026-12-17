@@ -84,7 +84,7 @@ class SwapIntegrationTests(unittest.TestCase):
                     self.assertTrue(swap.state_path().exists())
                     if os.access('/usr/lib/wsl/lib/nvidia-smi', os.X_OK):
                         logs = list(root.glob('logs/swap/*/coordinator.log'))
-                        self.assertIn('using nvidia-smi for GPU monitoring',
+                        self.assertIn('auto detected monitors: sysmon, nvidia-smi',
                                       '\n'.join(p.read_text() for p in logs))
                     alias = next(iter(config['models']))
                     response = probes.request(f'http://127.0.0.1:{public}', '/v1/chat/completions', {

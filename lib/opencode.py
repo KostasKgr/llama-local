@@ -42,6 +42,8 @@ def model_config(profile, output_tokens=None):
 
 def merge(source, profile, output_tokens=None, update=False, base_url=None):
     base = f"http://127.0.0.1:{profile['port']}/v1" if base_url is None else base_url
+    mac = profile.get('backend') == 'omlx'
+    provider = 'omlx' if mac else PROVIDER
     desired = {
         'package': '@opencode/ai/providers/openai-compatible',
         'settings': {'baseURL': base},
@@ -64,13 +66,13 @@ def merge(source, profile, output_tokens=None, update=False, base_url=None):
                 conflicts.append('.'.join(target))
                 changes.append((target, value))
 
-    visit(existing, {'providers': {PROVIDER: desired}}, [])
+    visit(existing, {'providers': {provider: desired}}, [])
     if conflicts and not update:
         raise ValueError('Conflicting settings: ' + ', '.join(conflicts) + '; use --update to replace those fields')
     # Display name is a default for a new provider; preserve an existing name.
     providers = existing.get('providers', {})
-    if PROVIDER not in providers:
-        desired['name'] = 'llama.cpp (WSL)'
+    if provider not in providers:
+        desired['name'] = 'oMLX (Mac Studio)' if mac else 'llama.cpp (WSL)'
     for path, value in changes:
         source = jsonc.set_value(source, path, value)
     return source
@@ -120,14 +122,16 @@ def write_config(path, original, updated):
 
 def add(name, config, dry_run=False, update=False, context=None, port=None, output_tokens=None):
     profile = core.load(name, {'context': context, 'port': port})
-    base = core.resolve_base_url(profile, ENV_KEY)
+    mac = profile.get('backend') == 'omlx'
+    provider = 'omlx' if mac else PROVIDER
+    base = None if mac else core.resolve_base_url(profile, ENV_KEY)
     configured = Path(config).expanduser()
     path = configured.resolve()
     original = path.read_bytes() if path.exists() else None
     source = original.decode('utf-8') if original is not None else '{}\n'
     updated = merge(source, profile, output_tokens, update, base)
     if updated == source:
-        print(f"Already registered: {PROVIDER}/{profile['alias']}")
+        print(f"Already registered: {provider}/{profile['alias']}")
         return
     diff = ''.join(difflib.unified_diff(source.splitlines(keepends=True), updated.splitlines(keepends=True),
                                        fromfile=str(path), tofile=str(path)))
@@ -135,6 +139,6 @@ def add(name, config, dry_run=False, update=False, context=None, port=None, outp
     if dry_run:
         return
     backup = write_config(configured, original, updated)
-    print(f"Registered: {PROVIDER}/{profile['alias']}")
+    print(f"Registered: {provider}/{profile['alias']}")
     if backup:
         print(f'Backup: {backup}')

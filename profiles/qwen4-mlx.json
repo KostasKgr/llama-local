@@ -1,0 +1,33 @@
+{
+  "backend": "omlx",
+  "platform": "darwin",
+  "runtime": "omlx-0.8.6rc2",
+  "model": "omlx/qwen4-mlx/config.json",
+  "shared_models": "seppia",
+  "draft_model": "seppia/dflash2",
+  "alias": "qwen4-35b-a3b-mlx",
+  "port": 8000,
+  "parallel": 2,
+  "context": 131072,
+  "spec": "dflash2",
+  "opencode": {
+    "name": "Qwen4 35B-A3B oQ8e (Mac Studio)",
+    "output_tokens": 16384,
+    "reasoning": true,
+    "temperature": true,
+    "tool_call": true,
+    "modalities": {
+      "input": ["text", "image"],
+      "output": ["text"]
+    },
+    "options": {
+      "reasoningEffort": "high"
+    },
+    "variants": {
+      "none": {"reasoningEffort": "none"},
+      "low": {"reasoningEffort": "low"},
+      "high": {"reasoningEffort": "high"},
+      "xhigh": {"reasoningEffort": "xhigh"}
+    }
+  }
+}

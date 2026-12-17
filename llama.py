@@ -5,7 +5,7 @@ import json
 import shlex
 import subprocess
 import sys
-from lib import cohere, core, opencode, pi, swap, strata
+from lib import cohere, core, omlx, opencode, pi, swap, strata
 
 
 def main():
@@ -30,7 +30,7 @@ def main():
             command.add_argument('--container', required=True)
     for action in ('install', 'verify', 'start', 'stop', 'status', 'smoke'):
         cmd = sub.add_parser(action)
-        choices = swap.PROFILES if action == 'install' else core.PROFILES
+        choices = (*core.PROFILES, *cohere.MODELS) if action == 'install' else core.PROFILES
         cmd.add_argument('profile', choices=choices, nargs='?' if action == 'status' else None)
         if action == 'start':
             cmd.add_argument('--dry-run', action='store_true')
@@ -113,6 +113,10 @@ def main():
         if p.get('backend') == 'strata':
             strata.verify()
             return
+        if p.get('backend') == 'omlx':
+            omlx.verify(args.profile, p)
+            print('All pinned artifacts verified')
+            return
         root = core.artifact_root(p)
         for a in core.model_artifacts(args.profile, p):
             core.verify(root / 'models' / a['file'], a)
@@ -121,7 +125,9 @@ def main():
         print('All pinned artifacts verified')
         return
     if args.action == 'smoke':
-        subprocess.run([sys.executable, str(core.ROOT / 'experiments/smoke.py'), args.profile], check=True)
+        p = core.load(args.profile)
+        script = 'omlx_smoke.py' if p.get('backend') == 'omlx' else 'smoke.py'
+        subprocess.run([sys.executable, str(core.ROOT / 'experiments' / script), args.profile], check=True)
         return
     p = core.load(args.profile, {k: getattr(args, k, None) for k in core.FIELDS})
     if args.action == 'stop':
@@ -131,6 +137,8 @@ def main():
         print(shlex.join(core.command(p)))
         if p.get('backend') == 'strata':
             print(json.dumps(strata.config(p, strata.root() / 'runs' / '<run-token>'), indent=2))
+        if p.get('backend') == 'omlx':
+            print(json.dumps(omlx.settings(p), indent=2))
     else:
         core.start(p)
 

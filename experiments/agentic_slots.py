@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Start N isolated PI agents together against an existing llama-server backend.
+"""Start N isolated PI agents together against an existing inference backend.
 
 Never starts/stops a server or changes client configuration. Use the backend
-port (not llama-swap), whose /slots endpoint must be available and idle.
+port (or an SSH tunnel to it). The backend must be idle.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -63,18 +63,27 @@ def run(args, cancelled=None):
     cancelled = cancelled if cancelled is not None else threading.Event()
     p = core.load(args.profile, {'port': args.port})
     base = f'http://127.0.0.1:{p["port"]}'
-    slots = probes.request(base, '/slots', timeout=10)
-    if not isinstance(slots, list) or not slots:
-        raise ValueError('Use a direct backend port with /slots enabled')
-    if any(s['is_processing'] for s in slots):
-        raise ValueError('Backend busy; refusing to mix workloads')
-    if len(slots) < args.threads and not args.allow_queue:
-        raise ValueError(f'{args.threads} threads require {args.threads} slots; backend has {len(slots)}. '
+    mac = p.get('backend') == 'omlx'
+    status_route = '/api/status' if mac else '/slots'
+    slots = probes.request(base, status_route, timeout=10)
+    if mac:
+        if slots['active_requests'] or slots['waiting_requests']:
+            raise ValueError('Backend busy; refusing to mix workloads')
+        capacity = p['parallel']
+        context = p['context']
+    else:
+        if not isinstance(slots, list) or not slots:
+            raise ValueError('Use a direct backend port with /slots enabled')
+        if any(s['is_processing'] for s in slots):
+            raise ValueError('Backend busy; refusing to mix workloads')
+        capacity = len(slots)
+        context = min(s['n_ctx'] for s in slots)
+    if capacity < args.threads and not args.allow_queue:
+        raise ValueError(f'{args.threads} threads require {args.threads} slots; backend has {capacity}. '
                          'Use --allow-queue only for a queueing test.')
     models = probes.request(base, '/v1/models', timeout=10)
     if not any(m['id'] == p['alias'] for m in models['data']):
         raise ValueError('Backend model does not match profile')
-    context = min(s['n_ctx'] for s in slots)
     if args.output_tokens > context:
         raise ValueError('Output limit exceeds slot context')
     p['context'] = context
@@ -84,7 +93,7 @@ def run(args, cancelled=None):
     print(out, flush=True)
     record = {'profile': args.profile, 'threads': args.threads, 'base': base,
               'slots_before': slots, 'context_per_slot': context, 'thinking': args.thinking,
-              'queueing_test': args.threads > len(slots), 'passed': False}
+              'queueing_test': args.threads > capacity, 'passed': False}
     (out / 'meta.json').write_text(json.dumps(record, indent=2) + '\n')
     gate = threading.Barrier(args.threads)
     done = threading.Event()
@@ -95,9 +104,13 @@ def run(args, cancelled=None):
             while not done.is_set():
                 sample = {'monotonic': time.monotonic()}
                 try:
-                    sample['gpu'] = probes.gpu()
-                    observed = probes.request(base, '/slots', timeout=3)
-                    sample['processing_slots'] = sum(bool(s['is_processing']) for s in observed)
+                    if not mac:
+                        sample['gpu'] = probes.gpu()
+                    observed = probes.request(base, status_route, timeout=3)
+                    if mac:
+                        sample['processing_slots'] = observed['active_requests'] - observed['waiting_requests']
+                    else:
+                        sample['processing_slots'] = sum(bool(s['is_processing']) for s in observed)
                 except Exception as exc:
                     sample['error'] = str(exc)
                 samples.append(sample)
@@ -121,7 +134,10 @@ def run(args, cancelled=None):
         cmd = ['pi', '--offline', '--no-approve', '--no-session', '--no-mcp', '--no-extensions',
                '--no-skills', '--no-prompt-templates', '--no-context-files', '--no-themes',
                '--provider', pi.PROVIDER, '--model', p['alias'], '--thinking', args.thinking,
-               '--tools', 'read', '--mode', 'json', '--print', '--', prompt]
+               '--tools', 'read', '--mode', 'json', '--print']
+        if args.prompt_file:
+            cmd += ['--append-system-prompt', str(args.prompt_file.resolve())]
+        cmd += ['--', prompt]
         env = dict(os.environ, PI_CODING_AGENT_DIR=str(agent), PI_OFFLINE='1', PI_TELEMETRY='0')
         result = {'thread': index, 'passed': False}
         process = None
@@ -170,10 +186,11 @@ def run(args, cancelled=None):
         with ThreadPoolExecutor(max_workers=args.threads) as pool:
             record['agents'] = list(pool.map(worker, range(1, args.threads + 1)))
         record['wall_s'] = round(time.monotonic() - started, 3)
-        record['slots_after'] = probes.request(base, '/slots', timeout=10)
+        record['slots_after'] = probes.request(base, status_route, timeout=10)
         record['health_after'] = probes.request(base, '/health', timeout=10)
+        ready = 'healthy' if mac else 'ok'
         record['passed'] = (all(a['passed'] for a in record['agents'])
-                            and record['health_after'].get('status') == 'ok')
+                            and record['health_after'].get('status') == ready)
     finally:
         done.set()
         monitor_thread.join(timeout=15)
@@ -189,14 +206,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile', choices=core.PROFILES)
     parser.add_argument('--threads', type=int, required=True)
-    parser.add_argument('--port', type=int, required=True, help='Direct backend port exposing /slots')
+    parser.add_argument('--port', type=int, required=True, help='Direct backend port or SSH tunnel port')
     parser.add_argument('--timeout', type=int, default=300, help='Seconds per agent')
     parser.add_argument('--output-tokens', type=int, default=2048)
     parser.add_argument('--thinking', choices=('off', 'low', 'medium', 'high', 'xhigh'), default='off')
+    parser.add_argument('--prompt-file', type=Path, help='Additional system prompt text for both agents')
     parser.add_argument('--allow-queue', action='store_true')
     args = parser.parse_args()
     if not 1 <= args.threads <= 128 or args.timeout <= 0 or args.output_tokens <= 0:
         parser.error('threads must be 1..128; timeout and output tokens must be positive')
+    if args.prompt_file and not args.prompt_file.is_file():
+        parser.error('--prompt-file must be a readable file')
     cancelled = threading.Event()
     def interrupt(signum, frame):
         cancelled.set()

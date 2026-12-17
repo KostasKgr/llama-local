@@ -52,7 +52,7 @@ port or active profile scope. Servers bind `127.0.0.1:1235`; API base is
 `swift-1.5-qwen3.8-27b-iq3s-mtp` and `nemotron-3.5-bolt-e4b-q4km-dflash`.
 Swift uses one 131072-token slot with unified KV disabled. Concurrent client
 requests queue for that slot; cached conversation states may be swapped through
-the RAM prompt cache. Other profiles also use one slot.
+the RAM prompt cache. Other Windows profiles also use one slot.
 Select the alias for the running profile in your client. OpenCode and PI
 registration are available through the explicit commands below.
 
@@ -91,6 +91,54 @@ high reasoning effort and the thinking-mode sampling from the
 `python3 llama.py smoke qwen4` exercises text reasoning and image input through
 those defaults. Qwen4 is in the default llama-swap group.
 Run `python3 llama.py pi add qwen4` to register the alias in Pi.
+
+### Qwen4 on Apple Silicon
+
+`qwen4-mlx` serves the pinned MLX Community Qwen4 oQ8e checkpoint through
+oMLX 0.8.6rc2. It keeps one copy of the model resident and admits two requests
+on the Mac's loopback interface. The default uses the same pinned RadixArk
+DFlash2 drafter as Seppia, quantized to 4-bit by oMLX. This oMLX release is a
+release candidate. Use `--spec draft-mtp` or `--spec none` for comparisons
+with the same target weights and runtime.
+
+On the Mac, use Apple Silicon, Python 3.12, uv, Git, curl, and at least 64 GB
+of free disk space for the artifacts. The launcher installs the prebuilt
+Python 3.12 wheels for oMLX and XGrammar in an isolated virtual environment.
+It checks the hashes of the checkpoint's tokenizer and processor Python files at start before
+enabling trusted model code. Tunable server state and oMLX logs live below
+`runtimes/omlx-0.8.6rc2/state/`, with a separate cache for each speculation mode.
+
+```bash
+uv python install 3.12
+uv run --python 3.12 python llama.py install qwen4-mlx
+uv run --python 3.12 python llama.py verify qwen4-mlx
+uv run --python 3.12 python llama.py start qwen4-mlx --dry-run
+uv run --python 3.12 python llama.py start qwen4-mlx
+```
+
+End the foreground process with Ctrl-C in its serving terminal. Pi can run
+from the workstation through an SSH tunnel to port 8000 on the Mac:
+
+```bash
+ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 mac-studio
+# From a second workstation terminal:
+python3 experiments/pi_smoke.py qwen4-mlx --port 18000
+python3 experiments/omlx_smoke.py qwen4-mlx --port 18000
+python3 experiments/agentic_slots.py qwen4-mlx --port 18000 --threads 2
+```
+
+The Pi smoke checks tools, reasoning and vision. The oMLX smoke asserts
+overlapping streamed text from two requests. Both concurrency scripts accept
+`--prompt-file` for longer prompts. The oMLX smoke repeats both serial prompts
+concurrently to exercise warm prefix reuse and reports actual token counts.
+To register the tunnel in your regular client:
+
+```bash
+python3 llama.py pi add qwen4-mlx --port 18000
+python3 llama.py opencode add qwen4-mlx --port 18000
+```
+
+Pi uses a model-level URL for this Mac entry. OpenCode uses the `omlx` provider.
 
 The [Qwen4 Cyber profile](profiles/qwen4-cyber.json) runs a
 [Qwen4 variant](https://huggingface.co/sergiogmn/Qwen4-35B-A3B-Cyber-GGUF) with

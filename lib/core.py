@@ -20,6 +20,7 @@ PROFILES = {'swift15': ('SWIFT', 'draft-mtp'),
             'bolt35': ('BOLT35', 'draft-dflash'),
             'bonsai25': ('BONSAI25', 'draft-mtp'),
             'qwen4': ('QWEN4', 'draft-mtp'),
+            'qwen4-mlx': ('QWEN4_MLX', 'dflash2'),
             'qwen4-cyber': ('QWEN4_CYBER', 'none'),
             'seppia': ('SEPPIA', 'dflash2'),
             'gyros': ('GYROS', 'dflash2')}
@@ -51,6 +52,10 @@ def load(name, overrides=None, *, scope=None):
         if f'{prefix}_{env_key}' in os.environ:
             p[key] = cast(os.environ[f'{prefix}_{env_key}'])
     p.update({k: v for k, v in (overrides or {}).items() if v is not None})
+    if p.get('backend') == 'omlx':
+        from . import omlx
+        omlx.validate(p)
+        return p
     if p.get('backend') == 'strata':
         from . import strata
         strata.validate(p)
@@ -167,6 +172,9 @@ def resolve_base_url(profile, env_key, env_values=None):
 
 
 def command(p):
+    if p.get('backend') == 'omlx':
+        from . import omlx
+        return omlx.command(p)
     if p.get('backend') == 'strata':
         from . import strata
         return strata.command(p)
@@ -223,6 +231,9 @@ def command(p):
 
 
 def scope_active(p):
+    if p.get('backend') == 'omlx':
+        from . import omlx
+        return omlx.active(p)
     return subprocess.run(['systemctl', '--user', 'is-active', p['scope'] + '.scope'],
                           capture_output=True, timeout=10).returncode == 0
 
@@ -301,6 +312,9 @@ def wait_port(port, free=None, timeout=150):
 
 
 def start(p):
+    if p.get('backend') == 'omlx':
+        from . import omlx
+        return omlx.start(p)
     if p.get('backend') == 'strata':
         from . import strata
         return strata.start(p)
@@ -346,6 +360,8 @@ def windows_server_running(p, any_runtime=False):
 
 
 def stop(p):
+    if p.get('backend') == 'omlx':
+        raise ValueError('Stop foreground oMLX with Ctrl-C in its serving terminal')
     from . import swap
     swap.guard(p)
     if p.get('backend') == 'strata':
@@ -405,6 +421,9 @@ def fetch(base, artifact, *, verifier=None):
 
 def install(name):
     p = load(name)
+    if p.get('backend') == 'omlx':
+        from . import omlx
+        return omlx.install(name, p)
     if p.get('backend') == 'strata':
         from . import strata
         return strata.install()

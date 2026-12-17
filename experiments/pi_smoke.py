@@ -65,14 +65,16 @@ def solid_png(rgb):
 def run(name, port=None, context=None, timeout=180, base_url=None, health_url=None):
     profile = core.load(name, {'port': port, 'context': context})
     base = (health_url or f'http://127.0.0.1:{profile["port"]}').rstrip('/')
-    inference = (base_url or core.resolve_base_url(profile, pi.ENV_KEY)).rstrip('/')
+    mac = profile.get('backend') == 'omlx'
+    inference = (base_url or (base + '/v1' if mac else core.resolve_base_url(profile, pi.ENV_KEY))).rstrip('/')
+    ready = 'healthy' if mac else 'ok'
     out = core.ROOT / 'logs' / name / datetime.now(timezone.utc).strftime('pi-smoke-%Y%m%dT%H%M%S.%fZ')
     out.mkdir(parents=True, exist_ok=False)
     record = {'profile': name, 'alias': profile['alias'], 'base': base, 'inference_base_url': inference,
               'passed': False, 'checks': {}}
     try:
         record['health_before'] = probes.request(base, '/health', timeout=10)
-        if record['health_before'].get('status') != 'ok':
+        if record['health_before'].get('status') != ready:
             raise ValueError('Existing server is not healthy')
         record['models'] = probes.request(base, '/v1/models', timeout=10)
         if not any(m['id'] == profile['alias'] for m in record['models']['data']):
@@ -130,7 +132,7 @@ def run(name, port=None, context=None, timeout=180, base_url=None, health_url=No
             (work / 'pi-fixture.txt').write_text(token + '\n')
             case('tool', 'Use the read tool to read pi-fixture.txt. Reply with exactly its contents '
                  'and nothing else. Do not guess the contents.', token, tool=True)
-            if profile.get('mmproj'):
+            if profile.get('mmproj') or (mac and 'image' in profile['opencode']['modalities']['input']):
                 for color, rgb in [('red', b'\xff\x00\x00'), ('blue', b'\x00\x00\xff')]:
                     image = work / f'{color}.png'
                     image.write_bytes(solid_png(rgb))
@@ -138,7 +140,7 @@ def run(name, port=None, context=None, timeout=180, base_url=None, health_url=No
                          color, attachment=image)
             record['registered_model'] = json.loads((agent / 'models.json').read_text())
         record['health_after'] = probes.request(base, '/health', timeout=10)
-        if record['health_after'].get('status') != 'ok':
+        if record['health_after'].get('status') != ready:
             raise ValueError('Server is not healthy after PI checks')
         record['passed'] = True
     except BaseException as exc:

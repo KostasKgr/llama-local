@@ -78,6 +78,8 @@ def merge(source, profile, output_tokens=None, update=False, base_url=None, mode
             raise ValueError(f'Duplicate model id: {model["id"]}')
         seen.add(model['id'])
     desired = model_config(profile, output_tokens)
+    if model_base_url is None and profile.get('backend') == 'omlx':
+        model_base_url = base
     if model_base_url is not None:
         model_base_url = core.resolve_base_url(profile, 'MODEL_BASE_URL', {'MODEL_BASE_URL': model_base_url})
         desired.update(baseUrl=model_base_url, api='openai-completions')
@@ -132,7 +134,8 @@ def merge(source, profile, output_tokens=None, update=False, base_url=None, mode
 
 def add(name, config, dry_run=False, update=False, context=None, port=None, output_tokens=None, model_base_url=None):
     profile = core.load(name, {'context': context, 'port': port})
-    base = core.resolve_base_url(profile, ENV_KEY)
+    base = (f'http://127.0.0.1:{profile["port"]}/v1' if profile.get('backend') == 'omlx'
+            else core.resolve_base_url(profile, ENV_KEY))
     configured = Path(config).expanduser()
     path = configured.resolve()
     original = path.read_bytes() if path.exists() else None

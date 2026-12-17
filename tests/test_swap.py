@@ -27,6 +27,10 @@ class SwapTests(unittest.TestCase):
         self.assertTrue(config['groups']['local']['swap'])
         self.assertEqual(config['globalTTL'], 0)
         self.assertNotIn('hooks', config)
+        mlx = core.load('qwen4-mlx')['alias']
+        self.assertEqual(config['peers'], {'mac-studio': {'proxy': 'http://127.0.0.1:18000', 'models': [mlx]}})
+        self.assertNotIn(mlx, config['models'])
+        self.assertNotIn(mlx, config['groups']['local']['members'])
 
     def test_windows_profiles_get_their_own_backend_port(self):
         config = json.loads(swap.config(1235, 1236, 1257))
@@ -119,17 +123,31 @@ class SwapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='swap path ') as temp:
             with patch.object(core, 'ROOT', Path(temp)), patch.object(core, 'load', side_effect=[
                 {'alias': 'bolt'}, {'alias': 'swift'}, {'alias': 'bonsai'}, {'alias': 'gyros'},
-                {'alias': 'qwen4'}, {'alias': 'qwen4-cyber'}, {'alias': 'seppia'}]):
+                {'alias': 'qwen4'}, {'alias': 'qwen4-cyber'}, {'alias': 'seppia'}, {'alias': 'mlx'}]):
                 config = json.loads(swap.config(18001, 18002))
                 self.assertEqual(list(Path(temp).iterdir()), [])
                 self.assertEqual(shlex.split(config['models']['bolt']['cmd'])[1],
                                  str(Path(temp) / 'llama.py'))
                 self.assertEqual(config['models']['swift']['proxy'], 'http://127.0.0.1:18002')
+                self.assertEqual(config['peers']['mac-studio']['models'], ['mlx'])
 
     def test_invalid_ports(self):
         for public, backend in [(1235, 1235), (0, 1236), (1235, 65536)]:
             with self.assertRaises(ValueError):
                 swap.config(public, backend)
+
+    def test_mlx_peer_is_outside_local_groups_and_owns_its_tunnel_port(self):
+        config = json.loads(swap.config(1235, 1236, 1257, ['bolt35']))
+        self.assertEqual(config['groups'], {'local': {
+            'members': [core.load('bolt35')['alias']], 'swap': True, 'exclusive': True}})
+        self.assertEqual(config['peers']['mac-studio']['models'], [core.load('qwen4-mlx')['alias']])
+        with self.assertRaisesRegex(ValueError, '18000'):
+            swap.config(18000, 1236)
+        with self.assertRaisesRegex(ValueError, '18000'):
+            swap.config(1235, 18000)
+        with patch.object(core, 'load', return_value={'alias': 'same', 'platform': 'linux'}):
+            with self.assertRaisesRegex(ValueError, 'already a local model'):
+                swap.config(profiles=['bolt35'])
 
     def test_preflight_refuses_occupied_port_before_inspecting_profiles(self):
         with patch('lib.swap.socket.socket') as sock, patch.object(core, 'preflight') as preflight:

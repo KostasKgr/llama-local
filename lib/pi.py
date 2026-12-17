@@ -9,6 +9,8 @@ from .opencode import write_config
 
 PROVIDER = 'llama-local'
 ENV_KEY = 'LLAMA_PI_BASE_URL'
+# llama-swap's public port: the shared endpoint when LLAMA_PI_BASE_URL is unset.
+SHARED_PORT = 1235
 
 
 def default_config():
@@ -56,7 +58,7 @@ def model_config(profile, output_tokens=None):
     return model
 
 
-def merge(source, profile, output_tokens=None, update=False, base_url=None, model_base_url=None):
+def merge(source, profile, output_tokens=None, update=False, base_url=None, model_base_url=None, inherit=False):
     # PI reads strict JSON. The span parser also rejects duplicate object keys.
     base = f'http://127.0.0.1:{profile["port"]}/v1' if base_url is None else base_url
     existing = jsonc.parse(source).value
@@ -78,7 +80,7 @@ def merge(source, profile, output_tokens=None, update=False, base_url=None, mode
             raise ValueError(f'Duplicate model id: {model["id"]}')
         seen.add(model['id'])
     desired = model_config(profile, output_tokens)
-    if model_base_url is None and profile.get('backend') == 'omlx':
+    if model_base_url is None and profile.get('backend') == 'omlx' and not inherit:
         model_base_url = base
     if model_base_url is not None:
         model_base_url = core.resolve_base_url(profile, 'MODEL_BASE_URL', {'MODEL_BASE_URL': model_base_url})
@@ -106,9 +108,14 @@ def merge(source, profile, output_tokens=None, update=False, base_url=None, mode
         # Refuse to leave the selected alias on a different endpoint or protocol.
         if 'api' in current:
             desired['api'] = 'openai-completions'
-        if 'baseUrl' in current and model_base_url is None:
+        if 'baseUrl' in current and model_base_url is None and not inherit:
             desired['baseUrl'] = base
         combine(current, desired, ['models', profile['alias']])
+        if inherit and 'baseUrl' in current:
+            # The shared endpoint is inherited, so a leftover per-model URL must go.
+            conflicts.append(f'models.{profile["alias"]}.baseUrl')
+            if update:
+                del current['baseUrl']
     wanted = {
         'baseUrl': base,
         'api': 'openai-completions',
@@ -134,13 +141,20 @@ def merge(source, profile, output_tokens=None, update=False, base_url=None, mode
 
 def add(name, config, dry_run=False, update=False, context=None, port=None, output_tokens=None, model_base_url=None):
     profile = core.load(name, {'context': context, 'port': port})
-    base = (f'http://127.0.0.1:{profile["port"]}/v1' if profile.get('backend') == 'omlx'
-            else core.resolve_base_url(profile, ENV_KEY))
+    # oMLX defaults to the shared endpoint, so llama-swap routes it to the Mac.
+    # An explicit --port or --model-base-url keeps a direct per-model URL.
+    inherit = profile.get('backend') == 'omlx' and port is None and model_base_url is None
+    if inherit:
+        base = core.resolve_base_url({'port': SHARED_PORT}, ENV_KEY)
+    elif profile.get('backend') == 'omlx':
+        base = f'http://127.0.0.1:{profile["port"]}/v1'
+    else:
+        base = core.resolve_base_url(profile, ENV_KEY)
     configured = Path(config).expanduser()
     path = configured.resolve()
     original = path.read_bytes() if path.exists() else None
     source = original.decode('utf-8') if original is not None else '{}\n'
-    updated = merge(source, profile, output_tokens, update, base, model_base_url)
+    updated = merge(source, profile, output_tokens, update, base, model_base_url, inherit)
     if updated == source:
         print(f'Already registered: {PROVIDER}/{profile["alias"]}')
         return

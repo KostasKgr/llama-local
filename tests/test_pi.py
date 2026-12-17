@@ -262,6 +262,49 @@ class PiEnvBaseUrlTests(unittest.TestCase):
                     pi.add('bolt35', path)
 
 
+class PiSharedEndpointTests(unittest.TestCase):
+    SHARED = 'http://127.0.0.1:1235/v1'
+
+    def registered(self, path, env=None, **kwargs):
+        with redirect_stdout(io.StringIO()), patch('lib.core.load_env_file', return_value=env or {}):
+            pi.add('qwen4-mlx', path, **kwargs)
+        return json.loads(path.read_text())['providers'][pi.PROVIDER]
+
+    def test_omlx_defaults_to_the_shared_endpoint_without_a_model_url(self):
+        with tempfile.TemporaryDirectory() as temp:
+            provider = self.registered(Path(temp) / 'models.json')
+        model = provider['models'][0]
+        self.assertEqual(provider['baseUrl'], self.SHARED)
+        self.assertNotIn('baseUrl', model)
+        self.assertEqual(model['id'], core.load('qwen4-mlx')['alias'])
+
+    def test_shared_endpoint_follows_the_configured_base_url(self):
+        with tempfile.TemporaryDirectory() as temp:
+            provider = self.registered(Path(temp) / 'models.json',
+                                       env={'LLAMA_PI_BASE_URL': 'https://models.example/v1'})
+        self.assertEqual(provider['baseUrl'], 'https://models.example/v1')
+        self.assertNotIn('baseUrl', provider['models'][0])
+
+    def test_explicit_tunnel_port_keeps_a_direct_model_url(self):
+        with tempfile.TemporaryDirectory() as temp:
+            provider = self.registered(Path(temp) / 'models.json', port=18000)
+        self.assertEqual(provider['models'][0]['baseUrl'], 'http://127.0.0.1:18000/v1')
+
+    def test_stale_model_url_conflicts_until_update_removes_it(self):
+        profile = core.load('qwen4-mlx')
+        model = pi.model_config(profile)
+        model['baseUrl'] = 'http://127.0.0.1:18000/v1'
+        source = json.dumps({'providers': {pi.PROVIDER: {
+            'baseUrl': self.SHARED, 'api': 'openai-completions', 'apiKey': 'llama-local',
+            'models': [model]}}})
+        with self.assertRaisesRegex(ValueError, 'baseUrl'):
+            pi.merge(source, profile, base_url=self.SHARED, inherit=True)
+        provider = json.loads(pi.merge(source, profile, base_url=self.SHARED, inherit=True, update=True))
+        provider = provider['providers'][pi.PROVIDER]
+        self.assertNotIn('baseUrl', provider['models'][0])
+        self.assertEqual(provider['baseUrl'], self.SHARED)
+
+
 class PiSmokeAssertionsTests(unittest.TestCase):
     def events(self, answer='hello world', stop='stop'):
         return [

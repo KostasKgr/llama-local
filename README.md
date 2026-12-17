@@ -123,6 +123,7 @@ from the workstation through an SSH tunnel to port 8000 on the Mac:
 ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 mac-studio
 # From a second workstation terminal:
 python3 experiments/pi_smoke.py qwen4-mlx --port 18000
+python3 experiments/pi_smoke.py qwen4-mlx --shared-endpoint --health-url http://127.0.0.1:18000
 python3 experiments/omlx_smoke.py qwen4-mlx --port 18000
 python3 experiments/agentic_slots.py qwen4-mlx --port 18000 --threads 2
 ```
@@ -131,14 +132,19 @@ The Pi smoke checks tools, reasoning and vision. The oMLX smoke asserts
 overlapping streamed text from two requests. Both concurrency scripts accept
 `--prompt-file` for longer prompts. The oMLX smoke repeats both serial prompts
 concurrently to exercise warm prefix reuse and reports actual token counts.
-To register the tunnel in your regular client:
+To register the model in your regular clients:
 
 ```bash
-python3 llama.py pi add qwen4-mlx --port 18000
+python3 llama.py pi add qwen4-mlx
 python3 llama.py opencode add qwen4-mlx --port 18000
 ```
 
-Pi uses a model-level URL for this Mac entry. OpenCode uses the `omlx` provider.
+Pi adds the model under the shared `llama-local` provider with no per-model URL,
+so its requests go through llama-swap to the tunnel. The shared endpoint is
+`LLAMA_PI_BASE_URL`, or `http://127.0.0.1:1235/v1` when that is unset. Passing
+`--port 18000` or `--model-base-url` to `pi add` writes a direct URL to the
+tunnel instead, which works only on the host that opens it. OpenCode uses the
+`omlx` provider and registers the tunnel directly.
 
 The [Qwen4 Cyber profile](profiles/qwen4-cyber.json) runs a
 [Qwen4 variant](https://huggingface.co/sergiogmn/Qwen4-35B-A3B-Cyber-GGUF) with
@@ -490,6 +496,13 @@ Qwen4 Cyber, Seppia, and both [Cohere Transcribe 2 profiles](#mp3-transcription-
 Cohere runs in WSL behind port 1236. Seppia and Nano can run together on distinct
 backend ports. Selecting any other model unloads the pair and runs that model alone.
 The coordinator does not load models at startup or unload them on an idle timer.
+
+The coordinator also routes `qwen4-35b-a3b-mlx` to the Mac's oMLX server through
+the fixed SSH tunnel at `http://127.0.0.1:18000` (see
+[Qwen4 on Apple Silicon](#qwen4-on-apple-silicon)). This route is a peer outside
+the local groups, so it never unloads a local model. llama-swap does not start or
+stop the Mac server or the tunnel; while the tunnel is closed, requests for that
+model fail. The tunnel port is a constant in `lib/swap.py`.
 
 ```bash
 python3 llama.py swap install

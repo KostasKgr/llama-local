@@ -16,6 +16,11 @@ from . import cohere, core
 CHAT_PROFILES = ('bolt35', 'swift15', 'bonsai25', 'gyros', 'qwen4', 'qwen4-cyber', 'seppia')
 PROFILES = (*CHAT_PROFILES, *cohere.MODELS)
 UNIT = 'llama-local-swap.service'
+# Transitional: the Mac's oMLX server is reached through this fixed SSH tunnel
+# (ssh -L 127.0.0.1:18000:127.0.0.1:8000 mac-studio). llama-swap only proxies it.
+MLX_PROFILE = 'qwen4-mlx'
+MLX_TUNNEL_PORT = 18000
+MLX_PEER = 'mac-studio'
 
 
 def selected(profiles=None):
@@ -59,6 +64,8 @@ def ports(port, backend_port, windows_backend_port=None):
     if (not all(1 <= n <= 65535 for n in (port, backend_port, windows_backend_port))
             or port in (backend_port, windows_backend_port)):
         raise ValueError('Public and backend ports must be distinct and within 1..65535')
+    if MLX_TUNNEL_PORT in (port, backend_port, windows_backend_port):
+        raise ValueError(f'Port {MLX_TUNNEL_PORT} belongs to the MLX tunnel')
 
 
 def profile_port(p, backend_port, windows_backend_port=None):
@@ -97,6 +104,9 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
             'proxy': f'http://127.0.0.1:{number}',
             'checkEndpoint': '/health',
         }
+    mlx = core.load(MLX_PROFILE)['alias']
+    if mlx in models:
+        raise ValueError(f'Alias {mlx} is already a local model')
     nano = cohere.NANO_PROFILE
     pair = []
     if seppia_alias and nano in models and models[seppia_alias]['proxy'] != models[nano]['proxy']:
@@ -115,6 +125,7 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
         'sendLoadingState': False,
         'models': models,
         'groups': groups,
+        'peers': {MLX_PEER: {'proxy': f'http://127.0.0.1:{MLX_TUNNEL_PORT}', 'models': [mlx]}},
     }, indent=2) + '\n'
 
 

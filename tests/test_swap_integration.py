@@ -38,6 +38,8 @@ class SwapIntegrationTests(unittest.TestCase):
         while backend == public:
             backend = free_port()
         config = json.loads(swap.config(public, backend))
+        # The fake harness replaces local models only; the MLX peer needs a real tunnel.
+        config.pop('peers')
         unit = 'llama-local-swap-test-' + uuid.uuid4().hex + '.service'
         with tempfile.TemporaryDirectory(prefix='swap-service-') as temp:
             root = Path(temp)
@@ -109,6 +111,8 @@ class SwapIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='swap integration ') as temp:
             root = Path(temp)
             config = json.loads(swap.config(public, backend, profiles=['bolt35', 'swift15', 'gyros']))
+            # The fake harness replaces local models only; the MLX peer needs a real tunnel.
+            config.pop('peers')
             names = list(config['models'])
             fixture = Path(__file__).parent / 'fixtures' / 'swap_backend.py'
             for name, model in config['models'].items():

@@ -62,11 +62,16 @@ def solid_png(rgb):
             + chunk(b'IDAT', zlib.compress((b'\x00' + rgb * 128) * 128)) + chunk(b'IEND', b''))
 
 
-def run(name, port=None, context=None, timeout=180, base_url=None, health_url=None):
+def run(name, port=None, context=None, timeout=180, base_url=None, health_url=None, shared=False):
     profile = core.load(name, {'port': port, 'context': context})
     base = (health_url or f'http://127.0.0.1:{profile["port"]}').rstrip('/')
     mac = profile.get('backend') == 'omlx'
-    inference = (base_url or (base + '/v1' if mac else core.resolve_base_url(profile, pi.ENV_KEY))).rstrip('/')
+    if shared and not mac:
+        raise ValueError('--shared-endpoint applies to oMLX profiles only')
+    if shared:
+        inference = (base_url or core.resolve_base_url({'port': pi.SHARED_PORT}, pi.ENV_KEY)).rstrip('/')
+    else:
+        inference = (base_url or (base + '/v1' if mac else core.resolve_base_url(profile, pi.ENV_KEY))).rstrip('/')
     ready = 'healthy' if mac else 'ok'
     out = core.ROOT / 'logs' / name / datetime.now(timezone.utc).strftime('pi-smoke-%Y%m%dT%H%M%S.%fZ')
     out.mkdir(parents=True, exist_ok=False)
@@ -98,11 +103,17 @@ def run(name, port=None, context=None, timeout=180, base_url=None, health_url=No
 
             record['pi_version'] = execute('version', ['pi', '--version']).strip()
             smoke_tokens = 4096 if name == 'bonsai25' else 1024
-            execute('register', [sys.executable, str(core.ROOT / 'llama.py'), 'pi', 'add', name,
-                                '--config', str(agent / 'models.json'), '--port', str(profile['port']),
-                                '--context', str(profile['context']), '--output-tokens',
-                                str(min(smoke_tokens, profile['context'])),
-                                '--model-base-url', inference])
+            register = [sys.executable, str(core.ROOT / 'llama.py'), 'pi', 'add', name,
+                        '--config', str(agent / 'models.json')]
+            if not shared:
+                register += ['--port', str(profile['port']), '--model-base-url', inference]
+            execute('register', register + ['--context', str(profile['context']), '--output-tokens',
+                                            str(min(smoke_tokens, profile['context']))])
+            if shared:
+                # Shared mode writes no per-model URL, so pi calls the provider endpoint itself.
+                provider = json.loads((agent / 'models.json').read_text())['providers'][pi.PROVIDER]
+                if provider['baseUrl'].rstrip('/') != inference:
+                    raise ValueError(f"Shared provider is {provider['baseUrl']}; pass --base-url with that URL")
             common = ['pi', '--offline', '--no-approve', '--no-session', '--no-mcp', '--no-extensions',
                       '--no-skills', '--no-prompt-templates', '--no-context-files', '--no-themes']
             listing = execute('discovery', common + ['--list-models', pi.PROVIDER])
@@ -160,10 +171,13 @@ def main():
     parser.add_argument('--timeout', type=int, default=180)
     parser.add_argument('--base-url', help='PI inference base URL, including /v1')
     parser.add_argument('--health-url', help='Backend HTTP root for health and identity checks')
+    parser.add_argument('--shared-endpoint', action='store_true',
+                        help='oMLX only: register as pi add does by default, with no per-model URL')
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
-    run(args.profile, args.port, args.context, args.timeout, args.base_url, args.health_url)
+    run(args.profile, args.port, args.context, args.timeout, args.base_url, args.health_url,
+        shared=args.shared_endpoint)
 
 
 if __name__ == '__main__':

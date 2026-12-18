@@ -77,10 +77,11 @@ def run(profile, port, prompt_padding):
         raise ValueError('oMLX is already serving requests')
 
     # Repeat the same prompts concurrently so this also exercises warm reuse.
-    labels = ('BLUEPRINT-A', 'BLUEPRINT-B')
+    count = profile['parallel']
+    labels = tuple(f'BLUEPRINT-{chr(65 + index)}' for index in range(count))
     serial = [stream(base, profile, label, None, prompt_padding) for label in labels]
-    gate = threading.Barrier(2)
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    gate = threading.Barrier(count)
+    with ThreadPoolExecutor(max_workers=count) as pool:
         parallel = list(pool.map(lambda label: stream(base, profile, label, gate, prompt_padding),
                                  labels))
     overlap = overlapping(parallel)
@@ -89,14 +90,14 @@ def run(profile, port, prompt_padding):
     print(json.dumps({'model': profile['alias'], 'serial': serial, 'parallel_warm': parallel,
                       'decode_overlap': overlap}, indent=2))
     if not overlap:
-        raise ValueError('The two requests did not overlap while generating text')
+        raise ValueError(f'The {count} concurrent requests did not overlap while generating text')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile', choices=('qwen4-mlx',))
     parser.add_argument('--port', type=int, help='oMLX loopback port or SSH tunnel port')
-    parser.add_argument('--prompt-file', type=Path, help='Additional system prompt text for both requests')
+    parser.add_argument('--prompt-file', type=Path, help='Additional system prompt text for each request')
     args = parser.parse_args()
     padding = args.prompt_file.read_text() if args.prompt_file else ''
     run(core.load(args.profile), args.port, padding)

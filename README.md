@@ -95,7 +95,7 @@ Run `python3 llama.py pi add qwen4` to register the alias in Pi.
 ### Qwen4 on Apple Silicon
 
 `qwen4-mlx` serves the pinned MLX Community Qwen4 oQ8e checkpoint through
-oMLX 0.8.6rc2. It keeps one copy of the model resident and admits two requests
+oMLX 0.8.6rc2. It keeps one copy of the model resident and admits four requests
 on the Mac's loopback interface. The default uses the same pinned RadixArk
 DFlash2 drafter as Seppia, quantized to 4-bit by oMLX. This oMLX release is a
 release candidate. Use `--spec draft-mtp` or `--spec none` for comparisons
@@ -129,9 +129,15 @@ python3 experiments/agentic_slots.py qwen4-mlx --port 18000 --threads 2
 ```
 
 The Pi smoke checks tools, reasoning and vision. The oMLX smoke asserts
-overlapping streamed text from two requests. Both concurrency scripts accept
-`--prompt-file` for longer prompts. The oMLX smoke repeats both serial prompts
-concurrently to exercise warm prefix reuse and reports actual token counts.
+overlapping streamed text from as many concurrent requests as the profile allows.
+Both concurrency scripts accept `--prompt-file` for longer prompts. The oMLX
+smoke repeats the serial prompts concurrently to exercise warm prefix reuse and
+reports actual token counts.
+
+With oMLX 0.8.6rc2 and DFlash, concurrent tool-using sessions can fail when a
+follow-up request joins an active decode batch. The two-thread example above
+is the verified agentic workload for this pin. [Upstream issue](https://github.com/jundot/omlx/issues/6410)
+
 To register the model in your regular clients:
 
 ```bash
@@ -152,8 +158,8 @@ reduced refusals on security topics. It shares Qwen4's runtime, settings and
 vision projector. Its GGUF has no MTP head, so it decodes without speculation.
 
 Client registrations use a 16,384-token output allowance, which budgets space for
-both reasoning and the final answer in the 131,072-token context. Prompt text,
-images, and conversation history also use that window.
+both reasoning and the final answer inside the profile's context window. Prompt
+text, images, and conversation history also use that window.
 The [Qwen4 runtime comparison](reports/qwen4/B13077_CI_COMPARISON.md) records
 the long-context decode gain with b13077. The
 [b12973 baseline with updated MTP weights](reports/qwen4/WINDOWS_BASELINE_MTP_2026-12-08.md)

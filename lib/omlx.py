@@ -54,7 +54,7 @@ def command(profile):
     return [str(executable(profile)), 'serve', '--model-dir', str(model_dir(profile).parent),
             '--base-path', str(state(profile)), '--host', '127.0.0.1', '--port', str(profile['port']),
             '--max-concurrent-requests', str(profile['parallel']), '--no-hf-cache', '--headless',
-            '--hot-cache-max-size', '8GB', '--paged-ssd-cache-max-size', '32GB']
+            '--hot-cache-max-size', '36GB', '--paged-ssd-cache-max-size', '48GB']
 
 
 def settings(profile):

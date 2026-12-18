@@ -14,7 +14,9 @@ class OmlxTests(unittest.TestCase):
         self.assertNotIn('qwen4-mlx', swap.PROFILES)
         command = core.command(profile)
         self.assertEqual(command[command.index('--host') + 1], '127.0.0.1')
-        self.assertEqual(command[command.index('--max-concurrent-requests') + 1], '2')
+        self.assertEqual(command[command.index('--max-concurrent-requests') + 1], '4')
+        self.assertEqual(command[command.index('--hot-cache-max-size') + 1], '36GB')
+        self.assertEqual(command[command.index('--paged-ssd-cache-max-size') + 1], '48GB')
         for mode, flags in [('dflash2', (True, False)), ('draft-mtp', (False, True)),
                             ('none', (False, False))]:
             profile = core.load('qwen4-mlx', {'spec': mode})

@@ -7,8 +7,8 @@
   "draft_model": "seppia/dflash2",
   "alias": "qwen4-35b-a3b-mlx",
   "port": 8000,
-  "parallel": 2,
-  "context": 131072,
+  "parallel": 4,
+  "context": 262144,
   "spec": "dflash2",
   "opencode": {
     "name": "Qwen4 35B-A3B oQ8e (Mac Studio)",

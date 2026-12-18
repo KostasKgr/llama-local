@@ -1,10 +1,10 @@
 {
-  "omlx-0.8.6rc2": [
+  "omlx-0.8.6": [
     {
-      "file": "omlx-0.8.6rc2-cp312-cp312-macosx_15_0_universal2.whl",
-      "url": "https://github.com/jundot/omlx/releases/download/v0.8.6rc2/omlx-0.8.6rc2-cp312-cp312-macosx_15_0_universal2.whl",
-      "sha256": "daf8149caeb775827a1c15e617ad13fa6e971ef32e8ca403847dd9ed578febb8",
-      "size": 41904231
+      "file": "omlx-0.8.6-cp312-cp312-macosx_15_0_universal2.whl",
+      "url": "https://github.com/jundot/omlx/releases/download/v0.8.6/omlx-0.8.6-cp312-cp312-macosx_15_0_universal2.whl",
+      "sha256": "e70bf53361d2b99b10bf7507dbde2fa8106b946fddd6ca88e1b367ab3a74637a",
+      "size": 42072102
     },
     {
       "file": "xgrammar-0.2.9-cp312-cp312-macosx_11_0_arm64.whl",

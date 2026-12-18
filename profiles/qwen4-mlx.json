@@ -1,7 +1,7 @@
 {
   "backend": "omlx",
   "platform": "darwin",
-  "runtime": "omlx-0.8.6rc2",
+  "runtime": "omlx-0.8.6",
   "model": "omlx/qwen4-mlx/config.json",
   "shared_models": "seppia",
   "draft_model": "seppia/dflash2",

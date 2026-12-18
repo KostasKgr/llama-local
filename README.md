@@ -95,18 +95,18 @@ Run `python3 llama.py pi add qwen4` to register the alias in Pi.
 ### Qwen4 on Apple Silicon
 
 `qwen4-mlx` serves the pinned MLX Community Qwen4 oQ8e checkpoint through
-oMLX 0.8.6rc2. It keeps one copy of the model resident and admits four requests
+oMLX 0.8.6. It keeps one copy of the model resident and admits four requests
 on the Mac's loopback interface. The default uses the same pinned RadixArk
-DFlash2 drafter as Seppia, quantized to 4-bit by oMLX. This oMLX release is a
-release candidate. Use `--spec draft-mtp` or `--spec none` for comparisons
-with the same target weights and runtime.
+DFlash2 drafter as Seppia, quantized to 4-bit by oMLX. Use `--spec draft-mtp`
+or `--spec none` for comparisons with the same target weights and runtime.
 
 On the Mac, use Apple Silicon, Python 3.12, uv, Git, curl, and at least 64 GB
 of free disk space for the artifacts. The launcher installs the prebuilt
 Python 3.12 wheels for oMLX and XGrammar in an isolated virtual environment.
 It checks the hashes of the checkpoint's tokenizer and processor Python files at start before
 enabling trusted model code. Tunable server state and oMLX logs live below
-`runtimes/omlx-0.8.6rc2/state/`, with a separate cache for each speculation mode.
+the pinned runtime's `state/` directory, with a separate cache for each
+speculation mode.
 
 ```bash
 uv python install 3.12
@@ -134,9 +134,9 @@ Both concurrency scripts accept `--prompt-file` for longer prompts. The oMLX
 smoke repeats the serial prompts concurrently to exercise warm prefix reuse and
 reports actual token counts.
 
-With oMLX 0.8.6rc2 and DFlash, concurrent tool-using sessions can fail when a
-follow-up request joins an active decode batch. The two-thread example above
-is the verified agentic workload for this pin. [Upstream issue](https://github.com/jundot/omlx/issues/6410)
+Use `--threads 4` to exercise all four slots with concurrent tool-using sessions.
+The oMLX pin includes the DFlash batch fix for follow-up requests that join an
+active decode batch. [Upstream issue](https://github.com/jundot/omlx/issues/6410)
 
 To register the model in your regular clients:
 

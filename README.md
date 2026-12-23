@@ -212,9 +212,13 @@ against port 8000 and use `--admin-settings` to read the activity API key
 from the combined server's local settings. The inference gateway uses
 its existing access policy. Keep the admin credential on the Mac.
 
-To roll back, drain and stop the combined Mac process, then start
-`qwen4-mlx` with its original runtime and state. Restart the coordinator
-with its previous options and verify Qwen through the existing gateway.
+To return to standalone Qwen4, follow the
+[Qwen4 install and verify commands](#qwen4-on-apple-silicon) before
+draining and stopping the combined Mac process. The standalone
+`qwen4-mlx` profile reinstalls its pinned oMLX 0.8.6 runtime and starts
+with fresh state. Start the coordinator with the installed profile
+selection and omit `--with-mistral-nano`. Verify Qwen through the
+existing gateway.
 For a combined-profile restart, wait for
 `python3 llama.py status qwen4-nano-mlx` to report inactive after shutdown.
 The listener can close before the process releases its runtime lock.

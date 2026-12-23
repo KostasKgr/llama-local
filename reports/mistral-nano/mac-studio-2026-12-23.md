@@ -167,10 +167,11 @@ sampled process footprint was 175.24 GiB in the warm four-thread group.
 The active sandboxed Pi registry differs from its previous configuration
 only by the Nano model entry. The rollback copy is at
 `~/.config/pi-sandbox/rollout-backups/mistral-nano-2026-12-23.json` on
-the workstation. The installed model launcher and old state support the
-[Qwen rollback procedure](../../README.md#qwen4-and-mistral-5-nano-on-apple-silicon).
+the workstation.
 
-The Mac rollback-only candidates under `~/AI/llama-local/` are:
+After operator approval, the rollout removed these Mac rollback files
+under `~/AI/llama-local/` on 2026-12-23. The combined server kept the
+same PID, and both models passed the Pi gateway smoke again.
 
 | Path | Observed disk use |
 | --- | ---: |
@@ -178,7 +179,7 @@ The Mac rollback-only candidates under `~/AI/llama-local/` are:
 | `downloads/omlx-0.8.6-cp312-cp312-macosx_15_0_universal2.whl` | 40.96 MiB |
 | `runtimes/omlx-0.8.6.lock` | 0 bytes |
 
-These files are retained pending separate cleanup approval. The Qwen
-checkpoint, DFlash2 drafter, and XGrammar wheel are shared by the active
-deployment and its predecessor. Workstation `task agent:verify` passed
-all 145 tests.
+The [standalone Qwen procedure](../../README.md#qwen4-and-mistral-5-nano-on-apple-silicon)
+now reinstalls oMLX 0.8.6 and starts with fresh state. The Qwen checkpoint,
+DFlash2 drafter, and XGrammar wheel remain available. Workstation
+`task agent:verify` passed all 145 tests during rollout.

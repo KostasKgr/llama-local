@@ -135,6 +135,8 @@ The [charts](mac-studio-2026-12-23-charts.html) show 2-second observed
 token-rate buckets for the direct probes and the three cold-labelled
 T3 groups. Short prefill phases and the tails of requests can fall between
 samples. Request-level totals in the tables come from usage reports.
+The [shareable infographic](mac-studio-2026-12-23-infographic.png) summarizes
+the results in a single PNG.
 
 ## Reproduction
 

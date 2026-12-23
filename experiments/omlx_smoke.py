@@ -10,7 +10,7 @@ import time
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from lib import core, probes
+from lib import core, omlx, probes
 
 
 def stream(base, profile, label, gate, prompt_padding):
@@ -21,9 +21,9 @@ def stream(base, profile, label, gate, prompt_padding):
             {'role': 'user', 'content': f'Begin with {label} on its own line. Then list '
              'the numbers 1 through 200, one number and its square per line.'},
         ],
-        'reasoning_effort': 'none',
+        'reasoning_effort': profile.get('pi_default_reasoning', 'none'),
         'temperature': 0,
-        'max_tokens': 512,
+        'max_tokens': 4096 if profile.get('pi_default_reasoning') else 512,
         'stream': True,
         'stream_options': {'include_usage': True},
     }
@@ -66,13 +66,21 @@ def overlapping(streams):
 
 def run(profile, port, prompt_padding):
     base = f'http://127.0.0.1:{port or profile["port"]}'
+    expected = {p['alias'] for _, p in omlx.deployments(omlx.model_dir(profile).name, profile)}
     health = probes.request(base, '/health', timeout=10)
-    if health.get('status') != 'healthy' or health['engine_pool']['loaded_count'] != 1:
-        raise ValueError('Expected a healthy oMLX server with one loaded model')
+    if health.get('status') != 'healthy' or health['engine_pool']['loaded_count'] != len(expected):
+        raise ValueError('Expected a healthy oMLX server with the configured models loaded')
     models = probes.request(base, '/v1/models', timeout=10)
-    if not any(model['id'] == profile['alias'] for model in models['data']):
-        raise ValueError('oMLX model alias does not match the profile')
-    status = probes.request(base, '/api/status', timeout=10)
+    if not expected <= {model['id'] for model in models['data']}:
+        raise ValueError('oMLX model aliases do not match the profile')
+    settings_path = omlx.state(profile) / 'settings.json'
+    if 'companion' in profile and settings_path.is_file():
+        key = json.loads(settings_path.read_text()).get('auth', {}).get('api_key')
+        headers = {'Authorization': f'Bearer {key}'} if key else {}
+        with urlopen(Request(base + '/api/status', headers=headers), timeout=10) as response:
+            status = json.load(response)
+    else:
+        status = probes.request(base, '/api/status', timeout=10)
     if status['active_requests'] or status['waiting_requests']:
         raise ValueError('oMLX is already serving requests')
 
@@ -95,7 +103,7 @@ def run(profile, port, prompt_padding):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('profile', choices=('qwen4-mlx',))
+    parser.add_argument('profile', choices=('qwen4-mlx', 'qwen4-nano-mlx'))
     parser.add_argument('--port', type=int, help='oMLX loopback port or SSH tunnel port')
     parser.add_argument('--prompt-file', type=Path, help='Additional system prompt text for each request')
     args = parser.parse_args()

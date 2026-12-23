@@ -21,6 +21,7 @@ PROFILES = {'swift15': ('SWIFT', 'draft-mtp'),
             'bonsai25': ('BONSAI25', 'draft-mtp'),
             'qwen4': ('QWEN4', 'draft-mtp'),
             'qwen4-mlx': ('QWEN4_MLX', 'dflash2'),
+            'qwen4-nano-mlx': ('QWEN4_NANO_MLX', 'draft-mtp'),
             'qwen4-cyber': ('QWEN4_CYBER', 'none'),
             'seppia': ('SEPPIA', 'dflash2'),
             'gyros': ('GYROS', 'dflash2')}

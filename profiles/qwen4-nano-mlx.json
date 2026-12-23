@@ -1,0 +1,33 @@
+{
+  "backend": "omlx",
+  "platform": "darwin",
+  "runtime": "omlx-0.8.8",
+  "model": "omlx-nano/qwen4-nano-mlx/config.json",
+  "companion": "qwen4-mlx",
+  "peer": "mac-studio",
+  "alias": "mistral-nano",
+  "port": 8000,
+  "parallel": 4,
+  "context": 262144,
+  "spec": "draft-mtp",
+  "opencode": {
+    "name": "Mistral 5 Nano",
+    "output_tokens": 16384,
+    "reasoning": true,
+    "temperature": true,
+    "tool_call": true,
+    "modalities": {
+      "input": ["text", "image"],
+      "output": ["text"]
+    },
+    "options": {
+      "reasoningEffort": "max"
+    },
+    "variants": {
+      "low": {"reasoningEffort": "low"},
+      "high": {"reasoningEffort": "high"},
+      "max": {"reasoningEffort": "max"}
+    }
+  },
+  "pi_default_reasoning": "max"
+}

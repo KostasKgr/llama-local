@@ -16,6 +16,9 @@ def main():
     for action in ('install', 'install-cohere', 'config', 'start', 'status', 'stop',
                    '_serve', '_cleanup', '_stop-cohere'):
         command = swap_sub.add_parser(action)
+        if action in ('config', 'start'):
+            command.add_argument('--with-mistral-nano', action='store_true',
+                                 help='Expose Mistral 5 Nano on the existing Mac peer')
         if action in ('config', 'start', '_serve'):
             command.add_argument('--port', type=int, default=1235)
             command.add_argument('--backend-port', type=int, default=1236)
@@ -72,9 +75,10 @@ def main():
                 args.profiles.append(cohere.PROFILE)
         if args.swap_action == 'config':
             print(swap.config(args.port, args.backend_port, args.windows_backend_port,
-                              args.profiles), end='')
+                              args.profiles, with_mistral_nano=args.with_mistral_nano), end='')
         elif args.swap_action == 'start':
-            swap.start(args.port, args.backend_port, args.windows_backend_port, args.profiles)
+            swap.start(args.port, args.backend_port, args.windows_backend_port, args.profiles,
+                       with_mistral_nano=args.with_mistral_nano)
         elif args.swap_action == '_serve':
             swap.serve(args.token, args.run_dir, args.port, args.backend_port,
                        args.windows_backend_port, args.profiles)

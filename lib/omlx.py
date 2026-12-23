@@ -23,6 +23,8 @@ def validate(profile):
         raise ValueError('Invalid oMLX context, concurrency or port')
     if profile['opencode']['output_tokens'] > profile['context']:
         raise ValueError('oMLX output allowance exceeds context')
+    if 'companion' in profile and profile['companion'] != 'qwen4-mlx':
+        raise ValueError('Unsupported oMLX companion profile')
 
 
 def require_mac():
@@ -51,13 +53,14 @@ def model_dir(profile):
 
 
 def command(profile):
-    return [str(executable(profile)), 'serve', '--model-dir', str(model_dir(profile).parent),
+    scan_root = state(profile) / 'models' if 'companion' in profile else model_dir(profile).parent
+    return [str(executable(profile)), 'serve', '--model-dir', str(scan_root),
             '--base-path', str(state(profile)), '--host', '127.0.0.1', '--port', str(profile['port']),
             '--max-concurrent-requests', str(profile['parallel']), '--no-hf-cache', '--headless',
             '--hot-cache-max-size', '36GB', '--paged-ssd-cache-max-size', '48GB']
 
 
-def settings(profile):
+def model_settings(profile):
     model = {
         'model_alias': profile['alias'],
         'is_pinned': True,
@@ -75,7 +78,35 @@ def settings(profile):
         model['dflash_draft_model'] = str(core.ROOT / 'models' / profile['draft_model'])
         model['dflash_draft_quant_enabled'] = True
         model['dflash_verify_mode'] = 'adaptive'
-    return {'version': 4, 'models': {model_dir(profile).name: model}}
+    if 'pi_default_reasoning' in profile:
+        model.update(
+            trust_remote_code=False,
+            top_p=1.0,
+            top_k=0,
+            min_p=0.005,
+            chat_template_kwargs={'reasoning_effort': profile['pi_default_reasoning']},
+        )
+        del model['qwen4_ple_ssd_offload']
+    return model
+
+
+def deployments(name, profile):
+    models = [(name, profile)]
+    if 'companion' in profile:
+        companion = profile['companion']
+        models.append((companion, core.load(companion, scope=companion)))
+    return models
+
+
+def settings(profile):
+    models = {model_dir(p).name: model_settings(p)
+              for _, p in deployments(model_dir(profile).name, profile)}
+    return {'version': 4, 'models': models}
+
+
+def artifacts(name, profile):
+    return [artifact for model, p in deployments(name, profile)
+            for artifact in core.model_artifacts(model, p)]
 
 
 @contextmanager
@@ -139,7 +170,7 @@ def install(name, profile):
             return core.fetch(core.ROOT / 'models', artifact)
 
         with ThreadPoolExecutor(max_workers=5) as pool:
-            list(pool.map(fetch, core.model_artifacts(name, profile)))
+            list(pool.map(fetch, artifacts(name, profile)))
 
 
 def verify(name, profile):
@@ -147,8 +178,43 @@ def verify(name, profile):
     runtime_version(profile)
     for artifact in core.manifest('runtimes')[profile['runtime']]:
         core.verify(core.ROOT / 'downloads' / artifact['file'], artifact)
-    for artifact in core.model_artifacts(name, profile):
+    for artifact in artifacts(name, profile):
         core.verify(core.ROOT / 'models' / artifact['file'], artifact)
+    if 'companion' in profile:
+        target = model_dir(profile)
+        weight_map = json.loads((target / 'model.safetensors.index.json').read_text())['weight_map']
+        shards = {item.name for item in target.glob('*.safetensors')}
+        if set(weight_map.values()) != shards or not any('mtp' in key for key in weight_map):
+            raise ValueError('Nano shard index or MTP tensors are incomplete')
+
+
+def check_launch_artifacts(name, profile):
+    target = model_dir(profile)
+    expected = set()
+    for artifact in core.model_artifacts(name, profile):
+        path = core.ROOT / 'models' / artifact['file']
+        if not path.is_file() or path.stat().st_size != artifact['size']:
+            raise ValueError(f'Missing or incomplete artifact: {path}; run install first')
+        if path.parent == target:
+            expected.add(path.name)
+        if path.suffix == '.py':
+            core.verify(path, artifact)
+    if {path.name for path in target.iterdir() if path.is_file()} != expected:
+        raise ValueError(f'Unexpected files in the pinned model directory: {target}')
+
+
+def prepare_scan_root(base, models):
+    """Expose only the configured checkpoints without copying their weights."""
+    root = base / 'models'
+    root.mkdir(exist_ok=True)
+    expected = {model_dir(p).name: model_dir(p).resolve() for _, p in models}
+    for entry in root.iterdir():
+        if entry.name not in expected or not entry.is_symlink() or entry.resolve() != expected[entry.name]:
+            raise ValueError(f'Unexpected model entry in scan root: {entry}')
+    for name, target in expected.items():
+        link = root / name
+        if not link.is_symlink():
+            link.symlink_to(target, target_is_directory=True)
 
 
 def start(profile):
@@ -161,24 +227,14 @@ def start(profile):
             except OSError as exc:
                 raise ValueError(f"Port {profile['port']} is unavailable: {exc}") from exc
         runtime_version(profile)
-        target = model_dir(profile)
-        name = target.name
-        artifacts = core.model_artifacts(name, profile)
-        expected = set()
-        for artifact in artifacts:
-            path = core.ROOT / 'models' / artifact['file']
-            if not path.is_file() or path.stat().st_size != artifact['size']:
-                raise ValueError(f'Missing or incomplete artifact: {path}; run install first')
-            if path.parent == target:
-                expected.add(path.name)
-            # Transformers executes the snapshot's Python code while loading.
-            if path.suffix == '.py':
-                core.verify(path, artifact)
-        if {path.name for path in target.iterdir() if path.is_file()} != expected:
-            raise ValueError(f'Unexpected files in the pinned model directory: {target}')
+        models = deployments(model_dir(profile).name, profile)
+        for name, p in models:
+            check_launch_artifacts(name, p)
 
         base = state(profile)
         base.mkdir(parents=True, exist_ok=True)
+        if 'companion' in profile:
+            prepare_scan_root(base, models)
         config = base / 'model_settings.json'
         config.write_text(json.dumps(settings(profile), indent=2) + '\n')
         print('oMLX state and logs:', base, flush=True)

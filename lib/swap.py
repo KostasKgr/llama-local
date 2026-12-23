@@ -19,6 +19,7 @@ UNIT = 'llama-local-swap.service'
 # Transitional: the Mac's oMLX server is reached through this fixed SSH tunnel
 # (ssh -L 127.0.0.1:18000:127.0.0.1:8000 mac-studio). llama-swap only proxies it.
 MLX_PROFILE = 'qwen4-mlx'
+NANO_MLX_PROFILE = 'qwen4-nano-mlx'
 MLX_TUNNEL_PORT = 18000
 MLX_PEER = 'mac-studio'
 
@@ -76,7 +77,8 @@ def profile_port(p, backend_port, windows_backend_port=None):
     return backend_port
 
 
-def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=None, *, token=None):
+def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=None, *,
+           token=None, with_mistral_nano=False):
     ports(port, backend_port, windows_backend_port)
     names = selected(profiles)
     launcher = [sys.executable, str(core.ROOT / 'llama.py')]
@@ -104,9 +106,12 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
             'proxy': f'http://127.0.0.1:{number}',
             'checkEndpoint': '/health',
         }
-    mlx = core.load(MLX_PROFILE)['alias']
-    if mlx in models:
-        raise ValueError(f'Alias {mlx} is already a local model')
+    mlx = [core.load(MLX_PROFILE)['alias']]
+    if with_mistral_nano:
+        mlx.append(core.load(NANO_MLX_PROFILE)['alias'])
+    for alias in mlx:
+        if alias in models:
+            raise ValueError(f'Alias {alias} is already a local model')
     nano = cohere.NANO_PROFILE
     pair = []
     if seppia_alias and nano in models and models[seppia_alias]['proxy'] != models[nano]['proxy']:
@@ -125,7 +130,7 @@ def config(port=1235, backend_port=1236, windows_backend_port=None, profiles=Non
         'sendLoadingState': False,
         'models': models,
         'groups': groups,
-        'peers': {MLX_PEER: {'proxy': f'http://127.0.0.1:{MLX_TUNNEL_PORT}', 'models': [mlx]}},
+        'peers': {MLX_PEER: {'proxy': f'http://127.0.0.1:{MLX_TUNNEL_PORT}', 'models': mlx}},
     }, indent=2) + '\n'
 
 
@@ -186,7 +191,8 @@ def preflight(port, backend_port, windows_backend_port=None, profiles=None):
         core.preflight(p)
 
 
-def start(port=1235, backend_port=1236, windows_backend_port=None, profiles=None):
+def start(port=1235, backend_port=1236, windows_backend_port=None, profiles=None, *,
+          with_mistral_nano=False):
     if managed() or service_state() not in ('inactive', 'failed'):
         raise ValueError('llama-swap already active or cleanup pending')
     if not os.access(binary(), os.X_OK):
@@ -195,7 +201,8 @@ def start(port=1235, backend_port=1236, windows_backend_port=None, profiles=None
     preflight(port, backend_port, windows_backend_port, profiles)
     token = uuid.uuid4().hex
     run_dir = directory() / token
-    resolved_config = config(port, backend_port, windows_backend_port, names, token=token)
+    resolved_config = config(port, backend_port, windows_backend_port, names, token=token,
+                             with_mistral_nano=with_mistral_nano)
     run_dir.mkdir(parents=True)
     (run_dir / 'config.yaml').write_text(resolved_config)
     launcher = [sys.executable, str(core.ROOT / 'llama.py'), 'swap']

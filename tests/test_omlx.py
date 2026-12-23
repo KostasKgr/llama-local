@@ -9,6 +9,48 @@ from lib import core, omlx, opencode, pi, swap
 
 
 class OmlxTests(unittest.TestCase):
+    def test_combined_profile_preserves_qwen_and_registers_only_nano(self):
+        profile = core.load('qwen4-nano-mlx')
+        qwen = core.load('qwen4-mlx')
+        settings = omlx.settings(profile)['models']
+        self.assertEqual(settings['qwen4-mlx'], omlx.settings(qwen)['models']['qwen4-mlx'])
+        nano = settings['qwen4-nano-mlx']
+        self.assertTrue(nano['mtp_enabled'])
+        self.assertFalse(nano['trust_remote_code'])
+        self.assertEqual(nano['chat_template_kwargs'], {'reasoning_effort': 'max'})
+        self.assertEqual(profile['runtime'], 'omlx-0.8.8')
+        self.assertEqual(qwen['runtime'], 'omlx-0.8.6')
+        self.assertEqual(pi.model_config(profile)['thinkingLevelMap']['medium'], 'max')
+        self.assertEqual(pi.model_config(profile)['thinkingLevelMap']['max'], 'max')
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'models.json'
+            pi.add('qwen4-nano-mlx', config)
+            models = json.loads(config.read_text())['providers'][pi.PROVIDER]['models']
+            self.assertEqual([(m['id'], m['name']) for m in models],
+                             [('mac-studio/mistral-nano', 'Mistral 5 Nano')])
+            self.assertNotIn('baseUrl', models[0])
+
+    def test_combined_scan_root_is_idempotent_and_rejects_extra_checkpoints(self):
+        profile = core.load('qwen4-nano-mlx')
+        models = omlx.deployments('qwen4-nano-mlx', profile)
+        with tempfile.TemporaryDirectory() as directory, patch.object(core, 'ROOT', Path(directory)):
+            base = omlx.state(profile)
+            base.mkdir(parents=True)
+            for _, p in models:
+                omlx.model_dir(p).mkdir(parents=True)
+            omlx.prepare_scan_root(base, models)
+            omlx.prepare_scan_root(base, models)
+            self.assertEqual({entry.name for entry in (base / 'models').iterdir()},
+                             {'qwen4-mlx', 'qwen4-nano-mlx'})
+            (base / 'models' / 'another-model').mkdir()
+            with self.assertRaisesRegex(ValueError, 'Unexpected model entry'):
+                omlx.prepare_scan_root(base, models)
+
+    def test_combined_peer_is_opt_in(self):
+        peer = json.loads(swap.config(with_mistral_nano=True))['peers']['mac-studio']
+        self.assertEqual(peer['models'], ['qwen4-35b-a3b-mlx', 'mistral-nano'])
+        self.assertEqual(peer['proxy'], 'http://127.0.0.1:18000')
+
     def test_isolated_loopback_and_speculation_settings(self):
         profile = core.load('qwen4-mlx')
         self.assertNotIn('qwen4-mlx', swap.PROFILES)

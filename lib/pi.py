@@ -55,6 +55,11 @@ def model_config(profile, output_tokens=None):
             model['compat']['supportsReasoningEffort'] = True
             model['compat']['thinkingFormat'] = 'openai'
             del model['compat']['chatTemplateKwargs']
+        if default_effort := profile.get('pi_default_reasoning'):
+            # The shared Pi settings start at medium. Map that choice for this model.
+            if default_effort not in efforts:
+                raise ValueError('Pi default reasoning must be an available effort')
+            model['thinkingLevelMap']['medium'] = default_effort
     return model
 
 
@@ -146,6 +151,8 @@ def add(name, config, dry_run=False, update=False, context=None, port=None, outp
     inherit = profile.get('backend') == 'omlx' and port is None and model_base_url is None
     if inherit:
         base = core.resolve_base_url({'port': SHARED_PORT}, ENV_KEY)
+        if peer := profile.get('peer'):
+            profile['alias'] = f'{peer}/{profile["alias"]}'
     elif profile.get('backend') == 'omlx':
         base = f'http://127.0.0.1:{profile["port"]}/v1'
     else:

@@ -34,6 +34,8 @@ tasks:
       - python3 llama.py start bonsai25 --dry-run > /dev/null
       - python3 llama.py start qwen4 --dry-run > /dev/null
       - python3 llama.py start qwen4-mlx --dry-run > /dev/null
+      - python3 llama.py start qwen4-nano-mlx --dry-run > /dev/null
       - python3 llama.py start qwen4-cyber --dry-run > /dev/null
       - python3 llama.py start seppia --dry-run > /dev/null
       - python3 llama.py swap config > /dev/null
+      - python3 llama.py swap config --with-mistral-nano > /dev/null

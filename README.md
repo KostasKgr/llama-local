@@ -152,6 +152,74 @@ so its requests go through llama-swap to the tunnel. The shared endpoint is
 tunnel instead, which works only on the host that opens it. OpenCode uses the
 `omlx` provider and registers the tunnel directly.
 
+### Qwen4 and Mistral 5 Nano on Apple Silicon
+
+`qwen4-nano-mlx` runs Qwen4 and Mistral 5 Nano in one oMLX process on
+the same Mac loopback port. It has a separate runtime and state directory
+and reuses the Qwen4 checkpoint and DFlash2 drafter. The
+[combined profile](profiles/qwen4-nano-mlx.json) selects the pinned runtime,
+Nano checkpoint, context and reasoning defaults. It configures both
+models to load at startup, with 36 GiB of shared hot prefix cache and a
+48 GiB paged SSD cache.
+
+On the Mac, run from the inference checkout:
+
+```bash
+uv run --python 3.12 python llama.py install qwen4-nano-mlx
+uv run --python 3.12 python llama.py verify qwen4-nano-mlx
+uv run --python 3.12 python llama.py start qwen4-nano-mlx --dry-run
+# Start after the existing Qwen server has drained and released port 8000.
+uv run --python 3.12 python llama.py start qwen4-nano-mlx
+```
+
+The install includes the exact oQ4e checkpoint and its
+[Mistral 5 Ecosystem Open-Weight License](https://huggingface.co/mlx-community/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp/blob/61c1d01de54b593656b7120aadff1bf0b321c20f/LICENSE.md).
+The Nano download is about 58.5 GB. Installing and verifying artifacts
+can run while the older Qwen profile serves.
+
+Keep the existing SSH tunnel on port 18000. On the workstation, use
+`python3 llama.py swap config --with-mistral-nano` to preview the peer
+change. With the coordinator stopped, add `--with-mistral-nano` to its
+normal `swap start` command, retaining its existing ports and profile
+selection. The gateway lists `mac-studio/mistral-nano` and
+`mac-studio/qwen4-35b-a3b-mlx`. Register Nano against the existing Pi
+provider endpoint:
+
+```bash
+LLAMA_PI_BASE_URL=https://models.dev.kostask.org/v1 python3 llama.py pi add qwen4-nano-mlx --dry-run
+LLAMA_PI_BASE_URL=https://models.dev.kostask.org/v1 python3 llama.py pi add qwen4-nano-mlx
+```
+
+Pi displays **Mistral 5 Nano**. The registration maps Pi's shared medium
+effort to Nano's `max` and also offers explicit `max`. The server defaults
+Nano to `max` when the request omits reasoning effort. Qwen's registration
+continues to use its existing settings.
+
+For T3's sandboxed Pi, use the same Nano model entry in the existing
+`models.providers.llama-local.models` list in the host's
+`~/.config/pi-sandbox/config.json`. Refresh the provider catalog and
+select the read-only Nano entry with `max` for agentic benchmarks.
+The [Pi registration](lib/pi.py) generates the entry for the private
+gateway.
+
+Pi advertises a 262,144-token context and a 16,384-token output allowance
+for Nano. For direct requests, budget the rendered prompt and output
+together. oMLX 0.8.8's prompt limit can accept an output allowance that
+would take that request beyond 262,144 total tokens.
+
+For time-series benchmarks, run `experiments/omlx_benchmark.py` on the Mac
+against port 8000 and use `--admin-settings` to read the activity API key
+from the combined server's local settings. The inference gateway uses
+its existing access policy. Keep the admin credential on the Mac.
+
+To roll back, drain and stop the combined Mac process, then start
+`qwen4-mlx` with its original runtime and state. Restart the coordinator
+with its previous options and verify Qwen through the existing gateway.
+For a combined-profile restart, wait for
+`python3 llama.py status qwen4-nano-mlx` to report inactive after shutdown.
+The listener can close before the process releases its runtime lock.
+[Mac Studio rollout measurements](reports/mistral-nano/mac-studio-2026-12-23.md)
+
 The [Qwen4 Cyber profile](profiles/qwen4-cyber.json) runs a
 [Qwen4 variant](https://huggingface.co/sergiogmn/Qwen4-35B-A3B-Cyber-GGUF) with
 reduced refusals on security topics. It shares Qwen4's runtime, settings and

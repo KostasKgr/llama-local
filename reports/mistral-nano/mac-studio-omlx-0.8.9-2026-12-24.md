@@ -110,3 +110,19 @@ Short phases and unsampled request tails can be undercounted.
 
 Raw activity, request traces and Pi session audits are in the workstation's
 ignored `logs/qwen4-nano-mlx/upgrade-omlx-089-20261224T132904Z/` directory.
+
+## Rollback artifact cleanup
+
+On 2026-12-24, after operator approval, the Mac removed 49.85 GiB of
+retired oMLX 0.8.8 files under `~/AI/llama-local/`.
+
+| Path | Allocated size |
+| --- | ---: |
+| `runtimes/omlx-0.8.8/`, including 47.99 GiB of SSD cache | 49.81 GiB |
+| `downloads/omlx-0.8.8-cp312-cp312-macosx_15_0_universal2.whl` | 40.84 MiB |
+| `runtimes/omlx-0.8.8.lock` | 0 bytes |
+
+The oMLX 0.8.9 listener kept PID 82305 and its own cache directory. Both
+models passed the Pi gateway smoke again, including reasoning, a read-tool
+round trip and vision. Restoring the combined 0.8.8 profile requires a
+runtime reinstall and fresh cache initialization.

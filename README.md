@@ -214,11 +214,13 @@ against port 8000 and use `--admin-settings` to read the activity API key
 from the combined server's local settings. The inference gateway uses
 its existing access policy. Keep the admin credential on the Mac.
 
-For rollback after a combined-profile runtime upgrade, keep the previous
-checkout revision, runtime environment, wheel and state. After stopping the
-new listener, restore the previous checkout revision and start the combined
-profile from the same directory. Check both models through the existing
-gateway.
+To roll back the combined profile to oMLX 0.8.8, restore revision
+`4ac9b75` in the Mac inference checkout and run the combined-profile
+install and verify commands above. The installer downloads the old wheel,
+and the server starts with fresh state. Drain and stop the current listener
+before starting the restored profile. Restore its Mac-local admin and
+inference access settings, then check both models through the existing
+gateway. [Rollback artifact cleanup](reports/mistral-nano/mac-studio-omlx-0.8.9-2026-12-24.md#rollback-artifact-cleanup)
 
 To return to standalone Qwen4, follow the
 [Qwen4 install and verify commands](#qwen4-on-apple-silicon) before

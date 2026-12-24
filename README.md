@@ -168,14 +168,15 @@ On the Mac, run from the inference checkout:
 uv run --python 3.12 python llama.py install qwen4-nano-mlx
 uv run --python 3.12 python llama.py verify qwen4-nano-mlx
 uv run --python 3.12 python llama.py start qwen4-nano-mlx --dry-run
-# Start after the existing Qwen server has drained and released port 8000.
+# Start after the current server has drained and released port 8000.
 uv run --python 3.12 python llama.py start qwen4-nano-mlx
 ```
 
 The install includes the exact oQ4e checkpoint and its
 [Mistral 5 Ecosystem Open-Weight License](https://huggingface.co/mlx-community/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp/blob/61c1d01de54b593656b7120aadff1bf0b321c20f/LICENSE.md).
-The Nano download is about 58.5 GB. Installing and verifying artifacts
-can run while the older Qwen profile serves.
+The initial Nano download is about 58.5 GB. A runtime upgrade reuses
+verified checkpoints and starts with its own cache directory. Installing
+and verifying the new runtime can run while the previous runtime serves.
 
 Keep the existing SSH tunnel on port 18000. On the workstation, use
 `python3 llama.py swap config --with-mistral-nano` to preview the peer
@@ -204,13 +205,20 @@ gateway.
 
 Pi advertises a 262,144-token context and a 16,384-token output allowance
 for Nano. For direct requests, budget the rendered prompt and output
-together. oMLX 0.8.8's prompt limit can accept an output allowance that
-would take that request beyond 262,144 total tokens.
+together. The December 23 context probe records how the previous runtime
+handled a request whose combined allowance exceeded 262,144 tokens.
+[Context probe results](reports/mistral-nano/mac-studio-2026-12-23.md#direct-text-benchmarks)
 
 For time-series benchmarks, run `experiments/omlx_benchmark.py` on the Mac
 against port 8000 and use `--admin-settings` to read the activity API key
 from the combined server's local settings. The inference gateway uses
 its existing access policy. Keep the admin credential on the Mac.
+
+For rollback after a combined-profile runtime upgrade, keep the previous
+checkout revision, runtime environment, wheel and state. After stopping the
+new listener, restore the previous checkout revision and start the combined
+profile from the same directory. Check both models through the existing
+gateway.
 
 To return to standalone Qwen4, follow the
 [Qwen4 install and verify commands](#qwen4-on-apple-silicon) before

@@ -1,7 +1,7 @@
 {
   "backend": "omlx",
   "platform": "darwin",
-  "runtime": "omlx-0.8.8",
+  "runtime": "omlx-0.8.9",
   "model": "omlx-nano/qwen4-nano-mlx/config.json",
   "companion": "qwen4-mlx",
   "peer": "mac-studio",

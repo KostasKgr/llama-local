@@ -18,7 +18,7 @@ class OmlxTests(unittest.TestCase):
         self.assertTrue(nano['mtp_enabled'])
         self.assertFalse(nano['trust_remote_code'])
         self.assertEqual(nano['chat_template_kwargs'], {'reasoning_effort': 'max'})
-        self.assertEqual(profile['runtime'], 'omlx-0.8.8')
+        self.assertEqual(profile['runtime'], 'omlx-0.8.9')
         self.assertEqual(qwen['runtime'], 'omlx-0.8.6')
         self.assertEqual(pi.model_config(profile)['thinkingLevelMap']['medium'], 'max')
         self.assertEqual(pi.model_config(profile)['thinkingLevelMap']['max'], 'max')
